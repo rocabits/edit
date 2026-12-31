@@ -1,15 +1,52 @@
 var PhotoStore = (function () {
-  var DIR_NAME = 'edit-photos';
-  var DB_NAME = 'edit-photos-db';
+  var DIR_BASE = 'edit-photos';
+  var DB_BASE = 'edit-photos-db';
   var STORE_NAME = 'blobs';
+  var dirName = DIR_BASE;
+  var dbName = DB_BASE;
+  var activeScope = null;
   var opfsDir = null;
   var idb = null;
   var urlCache = {};
   var backend = null;
 
+  function sanitizeScope(scope) {
+    return String(scope || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  }
+
+  function revokeUrls() {
+    Object.keys(urlCache).forEach(function (key) {
+      try { URL.revokeObjectURL(urlCache[key]); } catch(e) {}
+    });
+    urlCache = {};
+  }
+
+  function configure(scope) {
+    scope = scope || null;
+    if (scope === activeScope) return;
+    revokeUrls();
+    activeScope = scope;
+    var suffix = scope ? '-' + sanitizeScope(scope) : '';
+    dirName = DIR_BASE + suffix;
+    dbName = DB_BASE + suffix;
+    opfsDir = null;
+    idb = null;
+    backend = null;
+  }
+
+  function reset() {
+    revokeUrls();
+    activeScope = null;
+    dirName = DIR_BASE;
+    dbName = DB_BASE;
+    opfsDir = null;
+    idb = null;
+    backend = null;
+  }
+
   function openIdb() {
     return new Promise(function (resolve, reject) {
-      var req = indexedDB.open(DB_NAME, 1);
+      var req = indexedDB.open(dbName, 1);
       req.onupgradeneeded = function () {
         if (!req.result.objectStoreNames.contains(STORE_NAME)) {
           req.result.createObjectStore(STORE_NAME);
@@ -24,7 +61,7 @@ var PhotoStore = (function () {
     if (backend) return Promise.resolve(backend);
     var opfsPromise = (navigator.storage && navigator.storage.getDirectory)
       ? navigator.storage.getDirectory().then(function (root) {
-          return root.getDirectoryHandle(DIR_NAME, { create: true });
+          return root.getDirectoryHandle(dirName, { create: true });
         }).then(function (handle) { return handle; }).catch(function () { return null; })
       : Promise.resolve(null);
     return opfsPromise.then(function (handle) {
@@ -114,6 +151,8 @@ var PhotoStore = (function () {
   }
 
   return {
+    configure: configure,
+    reset: reset,
     init: init,
     put: put,
     get: get,

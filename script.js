@@ -3,6 +3,7 @@ var STORAGE_KEY = 'edit-state';
 var CACHE_KEY = 'edit-cache';
 var ADMIN_EMAIL = 'roca.jlr@gmail.com';
 var DATA_VERSION = 1;
+var DATA_ENVELOPE_VERSION = 2;
 
 var VIEWS = {
   armario: { title: 'Mi armario' },
@@ -16,6 +17,12 @@ var VIEWS = {
 var supabaseClient = null;
 var supabaseChannel = null;
 var currentUserEmail = null;
+var currentUserId = null;
+var lastSyncError = '';
+var lastSyncErrorShown = '';
+var lastSyncedUserId = null;
+var lastSyncedSignature = null;
+var saveQueue = Promise.resolve();
 var appData = createEmptyData();
 var currentView = 'armario';
 var lastSavedAt = null;
@@ -89,20 +96,41 @@ function normalizeData(raw) {
   return base;
 }
 
+function localKey(base) {
+  return base + ':' + APP_ID + ':' + (currentUserId || 'anon');
+}
+
 function loadStateLocal() {
-  try { var s = localStorage.getItem(STORAGE_KEY); return s ? JSON.parse(s) : null; } catch(e) { return null; }
+  try {
+    var s = localStorage.getItem(localKey(STORAGE_KEY));
+    if (!s && currentUserId && currentUserEmail === ADMIN_EMAIL) s = localStorage.getItem(STORAGE_KEY);
+    return s ? JSON.parse(s) : null;
+  } catch(e) { return null; }
 }
 
 function saveStateLocal() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); } catch(e) {}
+  try { localStorage.setItem(localKey(STORAGE_KEY), JSON.stringify(appData)); } catch(e) {}
 }
 
 function cacheState(data) {
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch(e) {}
+  try { localStorage.setItem(localKey(CACHE_KEY), JSON.stringify(data)); } catch(e) {}
 }
 
 function loadCachedState() {
-  try { var s = localStorage.getItem(CACHE_KEY); return s ? JSON.parse(s) : null; } catch(e) { return null; }
+  try {
+    var s = localStorage.getItem(localKey(CACHE_KEY));
+    if (!s && currentUserId && currentUserEmail === ADMIN_EMAIL) s = localStorage.getItem(CACHE_KEY);
+    return s ? JSON.parse(s) : null;
+  } catch(e) { return null; }
+}
+
+function loadLocalData() {
+  var local = loadStateLocal();
+  var cached = loadCachedState();
+  appData = normalizeData(local || cached);
+  saveStateLocal();
+  cacheState(appData);
+  return appData;
 }
 
 function initSupabase() {
@@ -136,54 +164,157 @@ function checkSession() {
       .then(function(res) {
         if (res.data) {
           currentUserEmail = session.user.email;
-          return session.user.email;
+          currentUserId = session.user.id;
+          return session.user;
         }
         supabaseClient.auth.signOut();
         showToast('No tienes permiso para acceder');
         return null;
       }).catch(function() {
         currentUserEmail = session.user.email;
-        return session.user.email;
+        currentUserId = session.user.id;
+        return session.user;
       });
   }).catch(function() { return null; });
 }
 
-function supabaseSave(data) {
-  if (!supabaseClient || !currentUserEmail) return Promise.resolve();
-  return supabaseClient.from('app_data').upsert({
-    app_id: APP_ID,
-    data: data,
-    updated_at: new Date().toISOString()
-  }).then(function(res) {
-    if (res.error) throw res.error;
-    lastSavedAt = new Date();
-  });
+function cloneJson(value) {
+  return JSON.parse(JSON.stringify(value));
 }
 
-function supabaseLoad() {
-  if (!supabaseClient || !currentUserEmail) return Promise.resolve(null);
+function decodeDataEnvelope(raw) {
+  if (raw && typeof raw === 'object' && raw.users && typeof raw.users === 'object' && !Array.isArray(raw.users)) {
+    return {
+      version: DATA_ENVELOPE_VERSION,
+      users: raw.users,
+      legacy: raw.legacy && typeof raw.legacy === 'object' ? raw.legacy : null
+    };
+  }
+  return {
+    version: DATA_ENVELOPE_VERSION,
+    users: {},
+    legacy: raw && typeof raw === 'object' ? raw : null
+  };
+}
+
+function hasUserData(envelope, userId, email) {
+  if (envelope.users && envelope.users[userId] && typeof envelope.users[userId] === 'object') return true;
+  return email === ADMIN_EMAIL && !!envelope.legacy;
+}
+
+function dataForUser(envelope, userId, email) {
+  if (envelope.users && envelope.users[userId] && typeof envelope.users[userId] === 'object') {
+    return normalizeData(envelope.users[userId]);
+  }
+  if (email === ADMIN_EMAIL && envelope.legacy) return normalizeData(envelope.legacy);
+  return createEmptyData();
+}
+
+function setSyncedSnapshot(userId, data) {
+  lastSyncedUserId = userId;
+  lastSyncedSignature = JSON.stringify(normalizeData(data));
+}
+
+function syncErrorText(err) {
+  if (err && err.message) return err.message;
+  return 'Error de conexi\u00F3n';
+}
+
+function renderSyncBanner() {
+  var el = document.getElementById('syncBanner');
+  if (!el) return;
+  if (lastSyncError) {
+    el.textContent = 'No se están guardando los datos en la nube: ' + lastSyncError;
+    el.classList.remove('hidden');
+  } else {
+    el.textContent = '';
+    el.classList.add('hidden');
+  }
+}
+
+function setSyncError(err) {
+  lastSyncError = syncErrorText(err);
+  if (lastSyncErrorShown !== lastSyncError) {
+    lastSyncErrorShown = lastSyncError;
+    showToast('No se pudo sincronizar: ' + lastSyncError);
+  }
+  renderSyncBanner();
+  if (currentView === 'config') refreshCurrentView();
+}
+
+function clearSyncError() {
+  lastSyncError = '';
+  lastSyncErrorShown = '';
+  renderSyncBanner();
+}
+
+function performSupabaseSave(data, userId, isAdmin) {
   return supabaseClient.from('app_data')
     .select('data, updated_at').eq('app_id', APP_ID).maybeSingle()
     .then(function(res) {
-      if (res.data && res.data.data) {
-        if (res.data.updated_at) lastSavedAt = new Date(res.data.updated_at);
-        return res.data.data;
-      }
-      return null;
-    }).catch(function() { return null; });
+      if (res.error) throw res.error;
+      var envelope = decodeDataEnvelope(res.data ? res.data.data : null);
+      envelope.users[userId] = data;
+      if (isAdmin) envelope.legacy = null;
+      return supabaseClient.from('app_data').upsert({
+        app_id: APP_ID,
+        data: envelope,
+        updated_at: new Date().toISOString()
+      });
+    }).then(function(res) {
+      if (res.error) throw res.error;
+    });
+}
+
+function supabaseSave(data) {
+  if (!supabaseClient || !currentUserId) return Promise.resolve();
+  var snapshot = cloneJson(data);
+  var userId = currentUserId;
+  var isAdmin = currentUserEmail === ADMIN_EMAIL;
+  saveQueue = saveQueue.then(function() {
+    return performSupabaseSave(snapshot, userId, isAdmin).then(function() {
+      lastSavedAt = new Date();
+      setSyncedSnapshot(userId, snapshot);
+      clearSyncError();
+    });
+  }).catch(function(err) {
+    setSyncError(err);
+  });
+  return saveQueue;
+}
+
+function supabaseLoad() {
+  if (!supabaseClient || !currentUserId) return Promise.resolve({ ok: false, error: new Error('Sin sesi\u00F3n') });
+  return supabaseClient.from('app_data')
+    .select('data, updated_at').eq('app_id', APP_ID).maybeSingle()
+    .then(function(res) {
+      if (res.error) return { ok: false, error: res.error };
+      if (res.data && res.data.updated_at) lastSavedAt = new Date(res.data.updated_at);
+      return {
+        ok: true,
+        envelope: decodeDataEnvelope(res.data ? res.data.data : null),
+        hasRow: !!(res.data && res.data.data)
+      };
+    }).catch(function(err) { return { ok: false, error: err }; });
 }
 
 function supabaseOnChange(payload) {
   if (!payload.new || !payload.new.data) return;
-  appData = normalizeData(payload.new.data);
+  var envelope = decodeDataEnvelope(payload.new.data);
+  if (!hasUserData(envelope, currentUserId, currentUserEmail)) return;
+  var incoming = dataForUser(envelope, currentUserId, currentUserEmail);
+  var signature = JSON.stringify(incoming);
+  if (lastSyncedUserId === currentUserId && signature === lastSyncedSignature) return;
+  appData = incoming;
   if (payload.new.updated_at) lastSavedAt = new Date(payload.new.updated_at);
+  setSyncedSnapshot(currentUserId, appData);
   saveStateLocal();
   cacheState(appData);
   refreshCurrentView();
 }
 
 function supabaseSubscribe() {
-  if (!supabaseClient || !currentUserEmail) return;
+  if (!supabaseClient || !currentUserId) return;
   supabaseChannel = supabaseClient.channel('edit-changes')
     .on('postgres_changes',
       { event: '*', schema: 'public', table: 'app_data', filter: 'app_id=eq.' + APP_ID },
@@ -216,23 +347,23 @@ function saveToSupabase() {
 }
 
 function loadData() {
-  return supabaseLoad().then(function(data) {
-    if (data) {
-      appData = normalizeData(data);
-    } else {
-      var local = loadStateLocal();
-      var cached = loadCachedState();
-      appData = normalizeData(local || cached);
+  return supabaseLoad().then(function(result) {
+    if (result.ok) {
+      clearSyncError();
+      var userId = currentUserId;
+      var email = currentUserEmail;
+      if (hasUserData(result.envelope, userId, email)) {
+        appData = dataForUser(result.envelope, userId, email);
+        setSyncedSnapshot(userId, appData);
+        saveStateLocal();
+        cacheState(appData);
+        return appData;
+      }
+      loadLocalData();
+      return supabaseSave(appData).then(function() { return appData; });
     }
-    saveStateLocal();
-    cacheState(appData);
-    return supabaseSave(appData);
-  }).catch(function() {
-    var local = loadStateLocal();
-    var cached = loadCachedState();
-    appData = normalizeData(local || cached);
-    saveStateLocal();
-    cacheState(appData);
+    setSyncError(result.error);
+    return loadLocalData();
   });
 }
 
@@ -1999,13 +2130,19 @@ function storeProfileInspirationFiles(fileList) {
 
 function renderConfig() {
   var updated = lastSavedAt ? lastSavedAt.toLocaleString('es-ES') : 'Sin sincronizar';
+  var syncHtml = lastSyncError
+    ? '<span class="config-value config-error">' + escapeHtml('Error: ' + lastSyncError) + '</span>'
+    : '<span class="config-value">Correcta</span>';
   var html = '<div class="config-card">' +
     '<div class="config-row"><span class="config-label">Usuario</span><span class="config-value">' + escapeHtml(currentUserEmail || '') + '</span></div>' +
+    '<div class="config-row"><span class="config-label">Datos</span><span class="config-value">Separados por cuenta</span></div>' +
     '<div class="config-row"><span class="config-label">Versi\u00F3n de datos</span><span class="config-value">' + appData.version + '</span></div>' +
     '<div class="config-row"><span class="config-label">Prendas</span><span class="config-value">' + appData.garments.length + '</span></div>' +
     '<div class="config-row"><span class="config-label">Looks</span><span class="config-value">' + appData.outfits.length + '</span></div>' +
     '<div class="config-row"><span class="config-label">Fotos locales</span><span class="config-value">' + allImages().length + ' (' + escapeHtml(PhotoStore.backend || '...') + ')</span></div>' +
+    '<div class="config-row"><span class="config-label">Las fotos se guardan</span><span class="config-value">Solo en este dispositivo (por cuenta)</span></div>' +
     '<div class="config-row"><span class="config-label">\u00DAltima importaci\u00F3n</span><span class="config-value">' + escapeHtml(formatDate(appData.photoSyncStatus.lastImport)) + '</span></div>' +
+    '<div class="config-row"><span class="config-label">Sincronizaci\u00F3n de datos</span>' + syncHtml + '</div>' +
     '<div class="config-row"><span class="config-label">\u00DAltima sincronizaci\u00F3n</span><span class="config-value">' + escapeHtml(updated) + '</span></div>' +
     '</div>' +
     renderStyleProfile() +
@@ -2108,7 +2245,26 @@ function removeUsuario(email) {
 function logout() {
   supabaseUnsubscribe();
   if (supabaseClient) supabaseClient.auth.signOut();
+  if (PhotoStore.reset) PhotoStore.reset();
   currentUserEmail = null;
+  currentUserId = null;
+  lastSavedAt = null;
+  lastSyncError = '';
+  lastSyncErrorShown = '';
+  lastSyncedUserId = null;
+  lastSyncedSignature = null;
+  renderSyncBanner();
+  reviewQueue = [];
+  importBusy = false;
+  importProgress = '';
+  garmentThumbUrls = {};
+  prendaModalState = { id: null, images: [], pendingFiles: [] };
+  lookModalState = { id: null, selected: [], images: [] };
+  wishlistEditId = null;
+  wishlistPreset = null;
+  tendenciaEditId = null;
+  ui.estilistaResultados = null;
+  ui.estilistaMensaje = '';
   appData = createEmptyData();
   showLogin();
 }
@@ -2469,9 +2625,11 @@ function init() {
   populatePrendaSelects();
   bindGlobalEvents();
 
-  checkSession().then(function(email) {
-    if (email) {
-      currentUserEmail = email;
+  checkSession().then(function(user) {
+    if (user && user.id) {
+      currentUserEmail = user.email;
+      currentUserId = user.id;
+      if (PhotoStore.configure) PhotoStore.configure(currentUserEmail === ADMIN_EMAIL ? null : currentUserId);
       PhotoStore.init().then(function () {
         if (navigator.storage && navigator.storage.persist) return navigator.storage.persist();
       }).catch(function () {});
