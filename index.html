@@ -11,7 +11,6 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- ========== LOGIN VIEW ========== -->
   <div id="viewLogin" class="view-login">
     <div class="login-container">
       <div class="login-card">
@@ -37,17 +36,11 @@
     </div>
   </div>
 
-  <!-- ========== MAIN APP ========== -->
   <div id="viewApp" class="view-app hidden">
     <div id="app">
       <header>
         <div class="header-inner">
           <div class="header-left">
-            <button class="btn-back" id="btnBack" aria-label="Volver">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-                <polyline points="15 18 9 12 15 6"/>
-              </svg>
-            </button>
             <div class="header-brand">
               <button class="header-logo-btn" id="btnLogo" aria-label="EDIT">
                 <svg viewBox="0 0 100 100" fill="white" style="width:24px;height:24px">
@@ -58,88 +51,62 @@
               <h1 id="headerTitle">EDIT</h1>
             </div>
           </div>
+          <div class="header-right">
+            <button class="header-icon-btn" id="btnConfig" aria-label="Configuraci&oacute;n">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+              </svg>
+            </button>
+          </div>
         </div>
       </header>
 
-      <!-- Filter bar -->
-      <div class="filter-bar" id="filterBar">
-        <select id="filterMes" class="filter-select"></select>
-        <select id="filterAnyo" class="filter-select"></select>
-      </div>
-
-
-
       <div class="main-content" id="mainContent">
-        <!-- Empty state -->
-        <div id="emptyState" class="empty-state hidden">
-          <div class="empty-content">
-            <span class="empty-icon">&#x1F4B0;</span>
-            <p class="empty-text">No hay gastos</p>
-            <p class="empty-sub">A&ntilde;ade tu primer gasto</p>
+        <div id="viewArmario" class="view"></div>
+        <div id="viewLooks" class="view"></div>
+        <div id="viewEstilista" class="view"></div>
+        <div id="viewInspiracion" class="view"></div>
+        <div id="viewAgenda" class="view"></div>
+        <div id="viewConfig" class="view">
+          <div id="configContent"></div>
+          <div id="usuariosSection" class="hidden">
+            <h2 class="section-title">Usuarios autorizados</h2>
+            <div class="players-list" id="usuariosList"></div>
           </div>
-        </div>
-
-        <!-- Gastos view -->
-        <div id="viewGastos" class="view active">
-          <div id="gastosList"></div>
-        </div>
-
-        <!-- Balance view -->
-        <div id="viewBalance" class="view">
-          <div id="balanceContent"></div>
-        </div>
-
-        <!-- Stats view -->
-        <div id="viewStats" class="view">
-          <div class="stats-filters">
-            <div class="stats-filters-row">
-              <select id="statsDesdeMes" class="filter-select"></select>
-              <select id="statsDesdeAnyo" class="filter-select"></select>
-            </div>
-            <div class="stats-filters-row">
-              <select id="statsHastaMes" class="filter-select"></select>
-              <select id="statsHastaAnyo" class="filter-select"></select>
-            </div>
-            <div class="stats-filters-row">
-              <select id="statsCategoria" class="filter-select">
-                <option value="todas">Todas las categor&iacute;as</option>
-                <option value="casa">&#x1F3E0; Casa</option>
-                <option value="comida">&#x1F6D2; Comida</option>
-                <option value="ocio">&#x1F389; Ocio</option>
-                <option value="hijo">&#x1F476; Hijo</option>
-                <option value="otros">&#x1F4E6; Otros</option>
-              </select>
-              <button class="btn btn-primary" id="btnCalcularStats">Calcular</button>
-            </div>
-          </div>
-          <div id="statsContent"></div>
-        </div>
-
-        <!-- Usuarios view -->
-        <div id="viewUsuarios" class="view">
-          <div class="players-list" id="usuariosList"></div>
         </div>
       </div>
 
-      <!-- Bottom navigation -->
       <nav class="bottom-nav" id="bottomNav">
-        <button class="nav-item active" data-view="gastos">
+        <button class="nav-item active" data-view="armario">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+            <path d="M20.38 3.46L16 2a4 4 0 01-8 0L3.62 3.46a2 2 0 00-1.34 2.23l.58 3.47a1 1 0 00.99.84H6v10a2 2 0 002 2h8a2 2 0 002-2V10h2.15a1 1 0 00.99-.84l.58-3.47a2 2 0 00-1.34-2.23z"/>
           </svg>
-          <span>Gastos</span>
+          <span>Armario</span>
         </button>
-        <button class="nav-item" data-view="balance">
+        <button class="nav-item" data-view="looks">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="2" x2="12" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
+            <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
           </svg>
-          <span>Balance</span>
+          <span>Looks</span>
         </button>
-        <button class="nav-item" data-view="stats">
+        <button class="nav-item" data-view="estilista">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 17l.7 1.8L21.5 19.5l-1.8.7L19 22l-.7-1.8-1.8-.7 1.8-.7L19 17z"/>
           </svg>
-          <span>Stats</span>
+          <span>Estilista</span>
+        </button>
+        <button class="nav-item" data-view="inspiracion">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/>
+          </svg>
+          <span>Inspiraci&oacute;n</span>
+        </button>
+        <button class="nav-item" data-view="agenda">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+          <span>Agenda</span>
         </button>
       </nav>
 
@@ -147,7 +114,6 @@
     </div>
   </div>
 
-  <!-- ========== USER MODAL ========== -->
   <div class="modal" id="modalUsuario">
     <div class="modal-overlay" id="modalUsuarioOverlay"></div>
     <div class="modal-panel" id="modalUsuarioPanel">
@@ -179,63 +145,6 @@
     </div>
   </div>
 
-  <!-- ========== GASTO MODAL ========== -->
-  <div id="gastoModal" class="modal">
-    <div class="modal-overlay" id="gastoModalOverlay"></div>
-    <div class="modal-panel">
-      <div class="modal-header">
-        <h2 id="gastoModalTitle">Nuevo gasto</h2>
-        <div class="modal-header-actions">
-          <button class="modal-close" id="btnCancelGasto" title="Cerrar">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-          </button>
-        </div>
-      </div>
-      <form id="gastoForm">
-        <div class="form-row">
-          <div class="form-group form-group-half">
-            <label for="inputMes">Mes</label>
-            <select id="inputMes" class="form-select"></select>
-          </div>
-          <div class="form-group form-group-half">
-            <label for="inputAnyo">A&ntilde;o</label>
-            <select id="inputAnyo" class="form-select"></select>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>Categor&iacute;a</label>
-          <div class="categoria-grid" id="categoriaGrid"></div>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group form-group-half">
-            <label for="inputImporte">Importe (&euro;)</label>
-            <input type="number" id="inputImporte" placeholder="0.00" step="0.01" min="0.01" required>
-          </div>
-          <div class="form-group form-group-half">
-            <label>Pagado por</label>
-            <div class="pagador-select" id="pagadorSelect">
-              <button type="button" class="pagador-option selected" data-pagador="Juan">Juan</button>
-              <button type="button" class="pagador-option" data-pagador="Mar">Mar</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="inputConcepto">Concepto</label>
-          <input type="text" id="inputConcepto" placeholder="Ej: Compra supermercado" required>
-        </div>
-
-        <div class="modal-actions">
-          <button type="submit" class="btn btn-primary" id="btnSaveGasto">Guardar</button>
-          <button type="button" class="btn btn-secondary" id="btnCancelGasto2">Cancelar</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ========== CONFIRM MODAL ========== -->
   <div class="modal modal-confirm" id="modalConfirm">
     <div class="modal-overlay" id="modalConfirmOverlay"></div>
     <div class="modal-panel confirm-panel" id="modalConfirmPanel">
@@ -253,14 +162,6 @@
       </div>
     </div>
   </div>
-
-  <!-- ========== FAB ========== -->
-  <button class="fab" id="fabAdd" aria-label="A&ntilde;adir">
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round">
-      <line x1="12" y1="5" x2="12" y2="19"/>
-      <line x1="5" y1="12" x2="19" y2="12"/>
-    </svg>
-  </button>
 
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
