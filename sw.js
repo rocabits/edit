@@ -1,9 +1,10 @@
-var CACHE_NAME = 'edit-v3';
+var CACHE_NAME = 'edit-v4';
 var URLS_TO_CACHE = [
   './',
   './index.html',
   './style.css',
   './photos.js',
+  './rules.js',
   './script.js',
   './config.js',
   './manifest.json',

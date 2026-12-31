@@ -115,45 +115,142 @@
   </div>
 
   <div class="modal" id="modalUsuario">
-    <div class="modal-overlay" id="modalUsuarioOverlay"></div>
-    <div class="modal-panel" id="modalUsuarioPanel">
+    <div class="modal-overlay" data-close="modalUsuario"></div>
+    <div class="modal-panel">
       <div class="modal-header">
         <h2 id="usuarioModalTitle">Nuevo usuario</h2>
         <div class="modal-header-actions">
           <button class="modal-header-btn modal-header-btn-save" aria-label="Guardar usuario" type="submit" form="usuarioForm">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/>
-              <polyline points="17 21 17 13 7 13 7 21"/>
-              <polyline points="7 3 7 8 15 8"/>
-            </svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           </button>
-          <button class="modal-close" id="modalUsuarioClose" aria-label="Cerrar">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <line x1="18" y1="6" x2="6" y2="18"/>
-              <line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
+          <button class="modal-close" data-close="modalUsuario" aria-label="Cerrar">&#x2715;</button>
         </div>
       </div>
       <form id="usuarioForm" autocomplete="off">
         <input type="hidden" id="editUsuarioEmail">
-        <div class="form-group">
-          <label for="inviteEmail">Email</label>
-          <input type="email" id="inviteEmail" placeholder="Email del usuario" required autofocus>
+        <div class="form-group"><label for="inviteEmail">Email</label><input type="email" id="inviteEmail" placeholder="Email del usuario" required autofocus></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="modalPrenda">
+    <div class="modal-overlay" data-close="modalPrenda"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="prendaModalTitle">Nueva prenda</h2>
+        <div class="modal-header-actions">
+          <button class="modal-header-btn modal-header-btn-save" aria-label="Guardar prenda" type="submit" form="prendaForm">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </button>
+          <button class="modal-close" data-close="modalPrenda" aria-label="Cerrar">&#x2715;</button>
         </div>
+      </div>
+      <form id="prendaForm" autocomplete="off">
+        <div id="prendaFotosStrip" class="prenda-fotos-strip"></div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnAddPrendaFotos">+ A&ntilde;adir fotos</button>
+        <div class="form-group"><label for="inputPrendaNombre">Nombre</label><input type="text" id="inputPrendaNombre" placeholder="Ej: Camisa blanca de lino" required></div>
+        <div id="categorySuggestion" class="suggestion hidden"></div>
+        <div class="form-group"><label>Categor&iacute;a</label><div class="chip-grid" id="categoriaPrendaGrid"></div></div>
+        <div class="form-group"><label for="inputPrendaSubcategoria">Subcategor&iacute;a</label><input type="text" id="inputPrendaSubcategoria" placeholder="Ej: manga larga, recto..."></div>
+        <div class="form-group"><label>Color principal</label><div class="chip-grid color-grid" id="colorPrincipalGrid"></div><div class="color-custom"><input type="color" id="inputColorCustom" value="#2ecc71"><span>Personalizado</span></div><div id="paletaSugerencias" class="paleta-sugerencias"></div></div>
+        <div class="form-group"><label>Colores secundarios</label><div class="chip-grid color-grid" id="coloresSecundariosGrid"></div></div>
+        <div class="form-row">
+          <div class="form-group"><label for="inputEstampado">Estampado</label><select id="inputEstampado" class="form-select"></select></div>
+          <div class="form-group"><label for="inputTejido">Tejido</label><select id="inputTejido" class="form-select"></select></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label for="inputCorte">Corte</label><select id="inputCorte" class="form-select"></select></div>
+          <div class="form-group"><label for="inputVolumen">Volumen</label><select id="inputVolumen" class="form-select"></select></div>
+        </div>
+        <div class="form-group"><label>Estilos</label><div class="chip-grid" id="estilosGrid"></div></div>
+        <div class="form-group"><label>Temporadas</label><div class="chip-grid" id="temporadasGrid"></div></div>
+        <div class="form-group"><label for="inputPrendaMarca">Marca</label><input type="text" id="inputPrendaMarca" placeholder="Opcional"></div>
+        <div class="form-group"><label for="inputPrendaNotas">Notas</label><textarea id="inputPrendaNotas" rows="2" placeholder="Opcional"></textarea></div>
+        <label class="switch-row"><span>Favorita</span><input type="checkbox" id="chkPrendaFavorito"></label>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="modalLook">
+    <div class="modal-overlay" data-close="modalLook"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="lookModalTitle">Nuevo look</h2>
+        <div class="modal-header-actions">
+          <button class="modal-header-btn modal-header-btn-save" aria-label="Guardar look" type="submit" form="lookForm">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </button>
+          <button class="modal-close" data-close="modalLook" aria-label="Cerrar">&#x2715;</button>
+        </div>
+      </div>
+      <form id="lookForm" autocomplete="off">
+        <div class="form-group"><label for="inputLookNombre">Nombre</label><input type="text" id="inputLookNombre" placeholder="Ej: Look de oficina" required></div>
+        <div class="form-row">
+          <div class="form-group"><label for="inputLookOcasion">Ocasi&oacute;n</label><select id="inputLookOcasion" class="form-select"></select></div>
+          <div class="form-group"><label for="inputLookEstilo">Estilo</label><select id="inputLookEstilo" class="form-select"></select></div>
+        </div>
+        <div class="form-group"><label for="inputLookTemporada">Temporada</label><select id="inputLookTemporada" class="form-select"></select></div>
+        <div class="form-group"><label>Prendas del look</label><div id="lookPrendasSelector" class="look-selector"></div></div>
+        <div class="form-group"><label for="inputLookNotas">Notas</label><textarea id="inputLookNotas" rows="2" placeholder="Opcional"></textarea></div>
+        <label class="switch-row"><span>Favorito</span><input type="checkbox" id="chkLookFavorito"></label>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="modalWishlist">
+    <div class="modal-overlay" data-close="modalWishlist"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="wishlistModalTitle">Nueva recomendaci&oacute;n</h2>
+        <div class="modal-header-actions">
+          <button class="modal-header-btn modal-header-btn-save" aria-label="Guardar" type="submit" form="wishlistForm">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </button>
+          <button class="modal-close" data-close="modalWishlist" aria-label="Cerrar">&#x2715;</button>
+        </div>
+      </div>
+      <form id="wishlistForm" autocomplete="off">
+        <div class="form-group"><label for="inputWishDescripcion">Qu&eacute; necesito</label><input type="text" id="inputWishDescripcion" placeholder="Ej: Camisa de lino azul" required></div>
+        <div class="form-row">
+          <div class="form-group"><label for="inputWishCategoria">Categor&iacute;a</label><select id="inputWishCategoria" class="form-select"></select></div>
+          <div class="form-group"><label for="inputWishPrioridad">Prioridad</label><select id="inputWishPrioridad" class="form-select"></select></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label for="inputWishEstado">Estado</label><select id="inputWishEstado" class="form-select"></select></div>
+          <div class="form-group"><label for="inputWishPrecio">Precio orientativo (&euro;)</label><input type="number" id="inputWishPrecio" step="0.01" min="0" placeholder="Opcional"></div>
+        </div>
+        <div class="form-group"><label for="inputWishJustificacion">Por qu&eacute; (justificaci&oacute;n)</label><textarea id="inputWishJustificacion" rows="2" placeholder="Basado en tus prendas y h&aacute;bitos"></textarea></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="modalTendencia">
+    <div class="modal-overlay" data-close="modalTendencia"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="tendenciaModalTitle">Nueva referencia</h2>
+        <div class="modal-header-actions">
+          <button class="modal-header-btn modal-header-btn-save" aria-label="Guardar" type="submit" form="tendenciaForm">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </button>
+          <button class="modal-close" data-close="modalTendencia" aria-label="Cerrar">&#x2715;</button>
+        </div>
+      </div>
+      <form id="tendenciaForm" autocomplete="off">
+        <div class="form-group"><label for="inputTendenciaTitulo">Descripci&oacute;n</label><input type="text" id="inputTendenciaTitulo" placeholder="Ej: Tonos tierra y lino" required></div>
+        <div class="form-group"><label for="inputTendenciaMedio">Medio / fuente</label><input type="text" id="inputTendenciaMedio" placeholder="Ej: Vogue, revista, tienda..."></div>
+        <div class="form-group"><label for="inputTendenciaUrl">Enlace</label><input type="text" id="inputTendenciaUrl" placeholder="Opcional"></div>
+        <div class="form-group"><label for="inputTendenciaFecha">Fecha de publicaci&oacute;n</label><input type="date" id="inputTendenciaFecha"></div>
+        <div class="form-group"><label for="inputTendenciaNotas">Notas / paleta</label><textarea id="inputTendenciaNotas" rows="2" placeholder="Opcional"></textarea></div>
       </form>
     </div>
   </div>
 
   <div class="modal modal-confirm" id="modalConfirm">
-    <div class="modal-overlay" id="modalConfirmOverlay"></div>
+    <div class="modal-overlay" data-close="modalConfirm"></div>
     <div class="modal-panel confirm-panel" id="modalConfirmPanel">
       <div class="confirm-icon" id="confirmIcon">
-        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e74c3c" stroke-width="2" stroke-linecap="round">
-          <circle cx="12" cy="12" r="10"/>
-          <line x1="15" y1="9" x2="9" y2="15"/>
-          <line x1="9" y1="9" x2="15" y2="15"/>
-        </svg>
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e74c3c" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
       </div>
       <div class="confirm-text" id="confirmText">&iquest;Est&aacute;s seguro?</div>
       <div class="confirm-actions">
@@ -164,10 +261,12 @@
   </div>
 
   <input type="file" id="fileInputROP" accept="image/*" multiple class="hidden">
+  <input type="file" id="fileInputPrenda" accept="image/*" multiple class="hidden">
 
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   <script src="photos.js"></script>
+  <script src="rules.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

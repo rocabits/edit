@@ -6,11 +6,11 @@ var DATA_VERSION = 1;
 
 var VIEWS = {
   armario: { title: 'Mi armario' },
-  looks: { title: 'Mis looks', phase: 'FASE 5', text: 'Composici\u00F3n y guardado de conjuntos con tus prendas reales.' },
-  estilista: { title: 'Mi estilista', phase: 'FASE 6 y FASE 7', text: 'Motor de reglas locales, \u00ABNo s\u00E9 qu\u00E9 ponerme\u00BB y aprendizaje por valoraciones.' },
-  inspiracion: { title: 'Inspiraci\u00F3n', phase: 'FASE 8', text: 'Referencias manuales, Wardrobe Diagnosis y Wardrobe Gaps.' },
-  agenda: { title: 'Mi agenda', phase: 'FASE 9', text: 'Calendario de looks y planificaci\u00F3n semanal.' },
-  config: { title: 'Configuraci\u00F3n', phase: 'FASE 1' }
+  looks: { title: 'Mis looks' },
+  estilista: { title: 'Mi estilista' },
+  inspiracion: { title: 'Inspiraci\u00F3n' },
+  agenda: { title: 'Mi agenda' },
+  config: { title: 'Configuraci\u00F3n' }
 };
 
 var supabaseClient = null;
@@ -24,31 +24,57 @@ var importBusy = false;
 var importProgress = '';
 var garmentThumbUrls = {};
 
+var ui = {
+  search: '', filterCategoria: '', filterColor: '', filterTemporada: '', filterFavorito: false, sort: 'recientes',
+  inspiracionTab: 'diagnostico',
+  agendaMes: new Date().toISOString().slice(0, 7),
+  estilistaOcasion: 'diario', estilistaEstilo: '', estilistaTemporada: '', estilistaTemp: '',
+  estilistaResultados: null, estilistaMensaje: '', weatherStatus: '', weatherCiudad: '',
+  lookFiltro: 'todos'
+};
+
+var prendaModalState = { id: null, images: [], pendingFiles: [] };
+var lookModalState = { id: null, selected: [] };
+var wishlistEditId = null;
+var wishlistPreset = null;
+var tendenciaEditId = null;
+var toastTimeout;
+var confirmCallback = null;
+
 function createEmptyData() {
   return {
     version: DATA_VERSION,
     garments: [],
     outfits: [],
-    stylePreferences: {},
+    stylePreferences: { likedColors: [], dislikedColors: [], likedStyles: [], dislikedStyles: [] },
     outfitFeedback: [],
     outfitCalendar: [],
-    trendReferences: [],
+    tendencias: [],
     photoSyncStatus: { lastImport: null, imported: 0, pending: 0, errors: [] },
     photoSyncHistory: [],
     wishlist: [],
-    diagnoses: []
+    diagnoses: [],
+    diagnosisDismissed: []
   };
 }
 
 function normalizeData(raw) {
   var base = createEmptyData();
   if (!raw || typeof raw !== 'object') return base;
-  var arrays = ['garments', 'outfits', 'outfitFeedback', 'outfitCalendar', 'trendReferences', 'photoSyncHistory', 'wishlist', 'diagnoses'];
+  var arrays = ['garments', 'outfits', 'outfitFeedback', 'outfitCalendar', 'tendencias', 'photoSyncHistory', 'wishlist', 'diagnoses', 'diagnosisDismissed'];
   for (var i = 0; i < arrays.length; i++) {
     var key = arrays[i];
     if (Array.isArray(raw[key])) base[key] = raw[key];
   }
-  if (raw.stylePreferences && typeof raw.stylePreferences === 'object') base.stylePreferences = raw.stylePreferences;
+  if (!base.tendencias.length && Array.isArray(raw.trendReferences)) base.tendencias = raw.trendReferences;
+  if (raw.stylePreferences && typeof raw.stylePreferences === 'object') {
+    base.stylePreferences = {
+      likedColors: Array.isArray(raw.stylePreferences.likedColors) ? raw.stylePreferences.likedColors : [],
+      dislikedColors: Array.isArray(raw.stylePreferences.dislikedColors) ? raw.stylePreferences.dislikedColors : [],
+      likedStyles: Array.isArray(raw.stylePreferences.likedStyles) ? raw.stylePreferences.likedStyles : [],
+      dislikedStyles: Array.isArray(raw.stylePreferences.dislikedStyles) ? raw.stylePreferences.dislikedStyles : []
+    };
+  }
   if (raw.photoSyncStatus && typeof raw.photoSyncStatus === 'object') {
     base.photoSyncStatus = {
       lastImport: raw.photoSyncStatus.lastImport || null,
@@ -207,8 +233,20 @@ function loadData() {
   });
 }
 
-function newGarmentId() {
-  return 'g_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+function uid(prefix) {
+  return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+}
+
+function newGarmentId() { return uid('g'); }
+
+function findGarment(id) {
+  for (var i = 0; i < appData.garments.length; i++) if (appData.garments[i].id === id) return appData.garments[i];
+  return null;
+}
+
+function findOutfit(id) {
+  for (var i = 0; i < appData.outfits.length; i++) if (appData.outfits[i].id === id) return appData.outfits[i];
+  return null;
 }
 
 function allImages() {
@@ -216,9 +254,7 @@ function allImages() {
   for (var i = 0; i < appData.garments.length; i++) {
     var g = appData.garments[i];
     var imgs = g.images || [];
-    for (var j = 0; j < imgs.length; j++) {
-      out.push({ garment: g, image: imgs[j] });
-    }
+    for (var j = 0; j < imgs.length; j++) out.push({ garment: g, image: imgs[j] });
   }
   return out;
 }
@@ -228,6 +264,52 @@ function formatDate(iso) {
   var d = new Date(iso);
   if (isNaN(d.getTime())) return 'Nunca';
   return d.toLocaleString('es-ES');
+}
+
+function escapeHtml(str) {
+  var div = document.createElement('div');
+  div.appendChild(document.createTextNode(str == null ? '' : String(str)));
+  return div.innerHTML;
+}
+
+function showToast(msg) {
+  var toast = document.getElementById('toast');
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(function() { toast.classList.remove('show'); }, 2000);
+}
+
+function showConfirm(message, onConfirm, buttonText) {
+  confirmCallback = onConfirm;
+  document.getElementById('confirmText').textContent = message;
+  document.getElementById('btnConfirmOk').textContent = buttonText || 'Eliminar';
+  if (buttonText === 'Crear') {
+    document.getElementById('confirmIcon').innerHTML = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2ecc71" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+  } else {
+    document.getElementById('confirmIcon').innerHTML = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e74c3c" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>';
+  }
+  document.getElementById('modalConfirm').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeConfirm() {
+  confirmCallback = null;
+  document.getElementById('modalConfirm').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function openModal(id) {
+  var el = document.getElementById(id);
+  if (el) el.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal(id) {
+  var el = document.getElementById(id);
+  if (el) el.classList.remove('open');
+  document.body.style.overflow = '';
 }
 
 function setImportProgress(text, busy) {
@@ -247,19 +329,12 @@ function processOneFile(file) {
       var bestDist = 65;
       for (var k = 0; k < existing.length; k++) {
         var dist = PhotoHash.hamming(info.phash, existing[k].image.phash);
-        if (dist < bestDist) {
-          bestDist = dist;
-          best = existing[k];
-        }
+        if (dist < bestDist) { bestDist = dist; best = existing[k]; }
       }
       if (bestDist <= 5) return { type: 'dup' };
-
       var imageObj = {
-        photo_ref: ref,
-        phash: info.phash,
-        palette: info.palette,
-        width: info.width,
-        height: info.height
+        photo_ref: ref, phash: info.phash, palette: info.palette,
+        width: info.width, height: info.height
       };
       return PhotoStore.put(ref, 'thumb', info.thumb)
         .then(function () { return PhotoStore.put(ref, 'full', info.full); })
@@ -268,10 +343,8 @@ function processOneFile(file) {
             return { type: 'review', ref: ref, image: imageObj, targetGarmentId: best.garment.id, targetRef: best.image.photo_ref, dist: bestDist };
           }
           appData.garments.push({
-            id: newGarmentId(),
-            nombre: 'Prenda sin nombre',
-            images: [imageObj],
-            created_at: new Date().toISOString()
+            id: newGarmentId(), nombre: 'Prenda sin nombre', images: [imageObj],
+            categoria: '', colorPrincipal: null, created_at: new Date().toISOString()
           });
           return { type: 'new' };
         });
@@ -283,10 +356,7 @@ function handleFiles(fileList) {
   var files = Array.prototype.slice.call(fileList || []).filter(function (f) {
     return f && f.type && f.type.indexOf('image/') === 0;
   });
-  if (!files.length) {
-    showToast('Selecciona im\u00E1genes');
-    return Promise.resolve();
-  }
+  if (!files.length) { showToast('Selecciona im\u00E1genes'); return Promise.resolve(); }
   importBusy = true;
   importProgress = 'Preparando almacenamiento local\u2026';
   renderArmario();
@@ -302,10 +372,8 @@ function handleFiles(fileList) {
         }).then(function (result) {
           if (result.type === 'dup') stats.duplicados++;
           else if (result.type === 'new') stats.nuevas++;
-          else if (result.type === 'review') {
-            stats.revision++;
-            reviewQueue.push(result);
-          } else stats.errores++;
+          else if (result.type === 'review') { stats.revision++; reviewQueue.push(result); }
+          else stats.errores++;
         });
       });
     }, Promise.resolve());
@@ -314,23 +382,19 @@ function handleFiles(fileList) {
     status.lastImport = stats.fecha;
     status.imported = allImages().length;
     status.pending = reviewQueue.length;
-    if (stats.errores) {
-      status.errors = [stats.errores + ' imagen(es) no se pudieron leer en la \u00FAltima importaci\u00F3n'];
-    } else {
-      status.errors = [];
-    }
+    status.errors = stats.errores ? [stats.errores + ' imagen(es) no se pudieron leer en la \u00FAltima importaci\u00F3n'] : [];
     appData.photoSyncHistory.unshift(stats);
     if (appData.photoSyncHistory.length > 20) appData.photoSyncHistory.length = 20;
     importBusy = false;
     importProgress = '';
     return saveToSupabase().then(function () {
-      renderArmario();
+      renderCurrentView();
       showToast('Importaci\u00F3n completa: ' + stats.nuevas + ' nuevas');
     });
   }).catch(function () {
     importBusy = false;
     importProgress = '';
-    renderArmario();
+    renderCurrentView();
     showToast('Error al importar');
   });
 }
@@ -348,10 +412,8 @@ function resolveReview(index, action) {
     showToast('Foto a\u00F1adida a la prenda');
   } else if (action === 'new') {
     appData.garments.push({
-      id: newGarmentId(),
-      nombre: 'Prenda sin nombre',
-      images: [item.image],
-      created_at: new Date().toISOString()
+      id: newGarmentId(), nombre: 'Prenda sin nombre', images: [item.image],
+      categoria: '', colorPrincipal: null, created_at: new Date().toISOString()
     });
     showToast('Creada prenda nueva');
   } else {
@@ -361,44 +423,46 @@ function resolveReview(index, action) {
   reviewQueue.splice(index, 1);
   appData.photoSyncStatus.pending = reviewQueue.length;
   appData.photoSyncStatus.imported = allImages().length;
-  saveToSupabase().then(renderArmario);
+  saveToSupabase().then(renderCurrentView);
 }
 
 function deleteGarment(id) {
   showConfirm('\u00BF Eliminar esta prenda y sus fotos locales?', function () {
-    var target = null;
-    for (var i = 0; i < appData.garments.length; i++) {
-      if (appData.garments[i].id === id) { target = appData.garments[i]; break; }
-    }
+    var target = findGarment(id);
     if (!target) return;
     var refs = (target.images || []).map(function (im) { return im.photo_ref; });
     appData.garments = appData.garments.filter(function (g) { return g.id !== id; });
+    appData.outfits.forEach(function (o) { o.items = (o.items || []).filter(function (x) { return x !== id; }); });
     appData.photoSyncStatus.imported = allImages().length;
     Promise.all(refs.map(function (r) { return PhotoStore.remove(r); }))
       .then(function () { return saveToSupabase(); })
-      .then(renderArmario);
+      .then(renderCurrentView);
   });
 }
 
-function fillThumbs() {
-  document.querySelectorAll('#garmentsGrid img[data-ref], #reviewList img[data-ref]').forEach(function (img) {
+function fillThumbs(root) {
+  (root || document).querySelectorAll('img[data-ref]').forEach(function (img) {
     var ref = img.dataset.ref;
     var size = img.dataset.size || 'thumb';
-    if (garmentThumbUrls[ref + '_' + size]) {
-      img.src = garmentThumbUrls[ref + '_' + size];
-      return;
-    }
+    if (!ref) return;
+    var key = ref + '_' + size;
+    if (garmentThumbUrls[key]) { img.src = garmentThumbUrls[key]; return; }
     PhotoStore.getUrl(ref, size).then(function (url) {
-      if (url) {
-        garmentThumbUrls[ref + '_' + size] = url;
-        img.src = url;
-      }
+      if (url) { garmentThumbUrls[key] = url; img.src = url; }
     });
   });
 }
 
+function firstRef(g) {
+  return g && g.images && g.images.length ? g.images[0].photo_ref : '';
+}
+
+function colorSwatch(g) {
+  var hex = g && g.colorPrincipal && g.colorPrincipal.hex ? g.colorPrincipal.hex : '#e5e7eb';
+  return '<span class="color-swatch" style="background:' + escapeHtml(hex) + '" title="' + escapeHtml(g && g.colorPrincipal ? g.colorPrincipal.nombre : 'Sin color') + '"></span>';
+}
+
 function renderArmario() {
-  var status = appData.photoSyncStatus;
   var html = '<div class="import-card">' +
     '<div class="import-card-top">' +
       '<div><div class="import-title">Mi armario</div>' +
@@ -410,10 +474,10 @@ function renderArmario() {
     '<div class="drop-zone" id="dropZone">O arrastra aqu\u00ED fotos desde tu ordenador</div>' +
     (importProgress ? '<div class="import-progress">' + escapeHtml(importProgress) + '</div>' : '') +
     '<div class="import-meta">Almacenamiento local: ' + escapeHtml(PhotoStore.backend || 'inicializando') +
-      ' \u00B7 \u00DAltima importaci\u00F3n: ' + escapeHtml(formatDate(status.lastImport)) +
-      (status.pending ? ' \u00B7 ' + status.pending + ' pendientes de revisar' : '') +
+      ' \u00B7 \u00DAltima importaci\u00F3n: ' + escapeHtml(formatDate(appData.photoSyncStatus.lastImport)) +
+      (appData.photoSyncStatus.pending ? ' \u00B7 ' + appData.photoSyncStatus.pending + ' pendientes de revisar' : '') +
     '</div>' +
-    (status.errors && status.errors.length ? '<div class="import-error">' + escapeHtml(status.errors.join(' ')) + '</div>' : '') +
+    (appData.photoSyncStatus.errors && appData.photoSyncStatus.errors.length ? '<div class="import-error">' + escapeHtml(appData.photoSyncStatus.errors.join(' ')) + '</div>' : '') +
   '</div>';
 
   if (reviewQueue.length) {
@@ -435,26 +499,66 @@ function renderArmario() {
     html += '</div>';
   }
 
-  if (appData.garments.length === 0) {
-    html += '<div class="phase-card"><div class="phase-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 15l3-3 2 2 4-5"/></svg></div>' +
-      '<div class="phase-title">A\u00FAn no hay prendas</div>' +
-      '<p class="phase-text">Importa fotos de tu \u00E1lbum ROPA para empezar a construir tu armario. Las im\u00E1genes se quedan solo en este dispositivo.</p></div>';
-  } else {
+  if (appData.garments.length) {
+    html += '<div class="filters-card">' +
+      '<div class="filter-row">' +
+        '<input type="search" id="armarioSearch" class="filter-input" placeholder="Buscar por nombre, marca o notas" value="' + escapeHtml(ui.search) + '">' +
+        '<select id="filterCategoria" class="form-select"><option value="">Todas las categor\u00EDas</option>' +
+          Rules.CATEGORIAS.map(function (c) {
+            return '<option value="' + c.id + '"' + (ui.filterCategoria === c.id ? ' selected' : '') + '>' + c.nombre + '</option>';
+          }).join('') +
+        '</select>' +
+        '<select id="filterColor" class="form-select"><option value="">Todos los colores</option>' +
+          Rules.COLORES.map(function (c) {
+            return '<option value="' + c.id + '"' + (ui.filterColor === c.id ? ' selected' : '') + '>' + c.nombre + '</option>';
+          }).join('') +
+        '</select>' +
+      '</div>' +
+      '<div class="filter-row">' +
+        '<select id="filterTemporada" class="form-select"><option value="">Todas las temporadas</option>' +
+          Rules.TEMPORADAS.map(function (t) {
+            return '<option value="' + escapeHtml(t) + '"' + (ui.filterTemporada === t ? ' selected' : '') + '>' + escapeHtml(t) + '</option>';
+          }).join('') +
+        '</select>' +
+        '<select id="armarioSort" class="form-select">' +
+          [['recientes', 'M\u00E1s recientes'], ['nombre', 'Por nombre'], ['categoria', 'Por categor\u00EDa'], ['favoritos', 'Favoritos primero']].map(function (o) {
+            return '<option value="' + o[0] + '"' + (ui.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+          }).join('') +
+        '</select>' +
+        '<button class="btn btn-secondary btn-sm" id="btnAddManualGarment">+ Prenda manual</button>' +
+        '<button class="btn btn-secondary btn-sm' + (ui.filterFavorito ? ' active' : '') + '" id="btnFilterFav">\u2605 Favoritas</button>' +
+      '</div>' +
+    '</div>';
+
+    var list = filterGarments();
     html += '<div class="garments-grid" id="garmentsGrid">';
-    for (var i = 0; i < appData.garments.length; i++) {
-      var g = appData.garments[i];
+    for (var i = 0; i < list.length; i++) {
+      var g = list[i];
       var imgs = g.images || [];
-      var first = imgs.length ? imgs[0].photo_ref : '';
+      var first = firstRef(g);
+      var cat = Rules.CATEGORIAS.filter(function (c) { return c.id === g.categoria; })[0];
       html += '<div class="garment-card" data-garment="' + escapeHtml(g.id) + '">' +
         '<div class="garment-photo">' +
           (first ? '<img data-ref="' + escapeHtml(first) + '" data-size="thumb" alt="Prenda">' : '<span class="garment-no-photo">Sin foto</span>') +
+          '<button class="garment-fav' + (g.favorito ? ' on' : '') + '" data-fav-garment="' + escapeHtml(g.id) + '" aria-label="Favorita">\u2605</button>' +
           '<button class="garment-delete" data-del-garment="' + escapeHtml(g.id) + '" aria-label="Eliminar prenda">\u00D7</button>' +
         '</div>' +
-        '<div class="garment-info"><div class="garment-name">' + escapeHtml(g.nombre) + '</div>' +
-        '<div class="garment-count">' + imgs.length + (imgs.length === 1 ? ' foto' : ' fotos') + '</div></div>' +
+        '<div class="garment-info" data-edit-garment="' + escapeHtml(g.id) + '">' +
+          '<div class="garment-name">' + escapeHtml(g.nombre) + (g.favorito ? ' \u2605' : '') + '</div>' +
+          '<div class="garment-meta">' + colorSwatch(g) +
+            '<span>' + escapeHtml(cat ? cat.nombre : 'Sin clasificar') + '</span>' +
+            '<span \u00B7 ' + imgs.length + (imgs.length === 1 ? ' foto' : ' fotos') + '</span>' +
+          '</div>' +
+        '</div>' +
       '</div>';
     }
     html += '</div>';
+    if (!list.length) html += '<div class="empty-state"><p class="empty-title">Sin resultados</p><p class="empty-sub">Prueba a quitar alg\u00FAn filtro</p></div>';
+  } else {
+    html += '<div class="phase-card"><div class="phase-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 15l3-3 2 2 4-5"/></svg></div>' +
+      '<div class="phase-title">A\u00FAn no hay prendas</div>' +
+      '<p class="phase-text">Importa fotos de tu \u00E1lbum ROPA o crea una prenda manual. Las im\u00E1genes se quedan solo en este dispositivo.</p>' +
+      '<button class="btn btn-primary" id="btnAddManualGarment">+ Prenda manual</button></div>';
   }
 
   if (appData.photoSyncHistory.length) {
@@ -467,25 +571,44 @@ function renderArmario() {
     html += '</div>';
   }
 
-  document.getElementById('viewArmario').innerHTML = html;
-  fillThumbs();
+  var view = document.getElementById('viewArmario');
+  view.innerHTML = html;
+  fillThumbs(view);
   bindArmarioEvents();
+}
+
+function filterGarments() {
+  var q = ui.search.trim().toLowerCase();
+  var list = appData.garments.filter(function (g) {
+    if (ui.filterCategoria && g.categoria !== ui.filterCategoria) return false;
+    if (ui.filterColor && (!g.colorPrincipal || g.colorPrincipal.id !== ui.filterColor)) return false;
+    if (ui.filterTemporada && (g.temporadas || []).indexOf(ui.filterTemporada) === -1 && (g.temporadas || []).indexOf('todo el a\u00F1o') === -1) return false;
+    if (ui.filterFavorito && !g.favorito) return false;
+    if (q) {
+      var hay = [g.nombre, g.marca, g.subcategoria, g.notas, g.tejido, g.corte].join(' ').toLowerCase();
+      if (hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+  var sort = ui.sort;
+  list.sort(function (a, b) {
+    if (sort === 'nombre') return (a.nombre || '').localeCompare(b.nombre || '');
+    if (sort === 'categoria') return (a.categoria || 'zz').localeCompare(b.categoria || 'zz') || (a.nombre || '').localeCompare(b.nombre || '');
+    if (sort === 'favoritos') return (b.favorito ? 1 : 0) - (a.favorito ? 1 : 0);
+    return (b.created_at || '').localeCompare(a.created_at || '');
+  });
+  return list;
 }
 
 function bindArmarioEvents() {
   var btn = document.getElementById('btnImportROP');
-  if (btn) {
-    btn.addEventListener('click', function () {
-      document.getElementById('fileInputROP').click();
-    });
-  }
+  if (btn) btn.addEventListener('click', function () { document.getElementById('fileInputROP').click(); });
   var drop = document.getElementById('dropZone');
   if (drop) {
     drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('dragover'); });
     drop.addEventListener('dragleave', function () { drop.classList.remove('dragover'); });
     drop.addEventListener('drop', function (e) {
-      e.preventDefault();
-      drop.classList.remove('dragover');
+      e.preventDefault(); drop.classList.remove('dragover');
       if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files);
     });
   }
@@ -495,39 +618,815 @@ function bindArmarioEvents() {
       var btn = e.target.closest('button[data-action]');
       if (!btn) return;
       var item = btn.closest('.review-item');
-      if (!item) return;
-      resolveReview(parseInt(item.dataset.review, 10), btn.dataset.action);
+      if (item) resolveReview(parseInt(item.dataset.review, 10), btn.dataset.action);
     });
   }
+  var search = document.getElementById('armarioSearch');
+  if (search) search.addEventListener('input', function () {
+    ui.search = this.value;
+    var pos = this.selectionStart;
+    renderArmario();
+    var el = document.getElementById('armarioSearch');
+    if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+  });
+  ['filterCategoria', 'filterColor', 'filterTemporada', 'armarioSort'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('change', function () {
+      ui[id === 'armarioSort' ? 'sort' : id] = this.value;
+      renderArmario();
+    });
+  });
+  var fav = document.getElementById('btnFilterFav');
+  if (fav) fav.addEventListener('click', function () { ui.filterFavorito = !ui.filterFavorito; renderArmario(); });
+  var manual = document.getElementById('btnAddManualGarment');
+  if (manual) manual.addEventListener('click', function () { openPrendaModal(null); });
   var grid = document.getElementById('garmentsGrid');
   if (grid) {
     grid.addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-del-garment]');
-      if (btn) deleteGarment(btn.dataset.delGarment);
+      var del = e.target.closest('[data-del-garment]');
+      if (del) { deleteGarment(del.dataset.delGarment); return; }
+      var favBtn = e.target.closest('[data-fav-garment]');
+      if (favBtn) {
+        var g = findGarment(favBtn.dataset.favGarment);
+        if (g) { g.favorito = !g.favorito; saveToSupabase().then(renderArmario); }
+        return;
+      }
+      var edit = e.target.closest('[data-edit-garment]');
+      if (edit) openPrendaModal(edit.dataset.editGarment);
     });
   }
 }
 
-function refreshCurrentView() {
-  if (currentView === 'config') renderConfig();
-  else if (currentView === 'armario') renderArmario();
-  else renderPhasePlaceholder(currentView);
+function openPrendaModal(id) {
+  var g = id ? findGarment(id) : null;
+  prendaModalState = {
+    id: g ? g.id : null,
+    images: g ? (g.images || []).slice() : [],
+    pendingFiles: []
+  };
+  document.getElementById('prendaModalTitle').textContent = g ? 'Editar prenda' : 'Nueva prenda';
+  populatePrendaSelects();
+  document.getElementById('inputPrendaNombre').value = g ? (g.nombre || '') : '';
+  document.getElementById('inputPrendaSubcategoria').value = g ? (g.subcategoria || '') : '';
+  document.getElementById('inputEstampado').value = g ? (g.estampado || '') : '';
+  document.getElementById('inputTejido').value = g ? (g.tejido || '') : '';
+  document.getElementById('inputCorte').value = g ? (g.corte || '') : '';
+  document.getElementById('inputVolumen').value = g ? (g.volumen || '') : '';
+  document.getElementById('inputPrendaMarca').value = g ? (g.marca || '') : '';
+  document.getElementById('inputPrendaNotas').value = g ? (g.notas || '') : '';
+  document.getElementById('chkPrendaFavorito').checked = !!(g && g.favorito);
+  window._prendaCategorias = g && g.categoria ? [g.categoria] : [];
+  window._prendaColoresSec = g && Array.isArray(g.coloresSecundarios) ? g.coloresSecundarios.slice() : [];
+  window._prendaEstilos = g && Array.isArray(g.estilos) ? g.estilos.slice() : [];
+  window._prendaTemporadas = g && Array.isArray(g.temporadas) ? g.temporadas.slice() : [];
+  var cp = g && g.colorPrincipal ? g.colorPrincipal : null;
+  if (cp) {
+    var known = Rules.COLORES.filter(function (c) { return c.id === cp.id; })[0];
+    if (known && cp.hex && String(cp.hex).toLowerCase() === String(known.hex).toLowerCase()) {
+      window._prendaColorPrincipal = cp.id;
+      document.getElementById('inputColorCustom').value = cp.hex;
+    } else {
+      window._prendaColorPrincipal = 'custom';
+      document.getElementById('inputColorCustom').value = cp.hex || '#2ecc71';
+    }
+  } else {
+    window._prendaColorPrincipal = '';
+    document.getElementById('inputColorCustom').value = '#2ecc71';
+  }
+  renderPrendaChips();
+  renderPrendaFotosStrip();
+  updateCategorySuggestion();
+  openModal('modalPrenda');
+  setTimeout(function () { document.getElementById('inputPrendaNombre').focus(); }, 250);
 }
 
-function renderPhasePlaceholder(view) {
-  var meta = VIEWS[view];
-  if (!meta) return;
-  document.getElementById('view' + view.charAt(0).toUpperCase() + view.slice(1)).innerHTML =
-    '<div class="phase-card">' +
-      '<div class="phase-icon">' +
-        '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
-          '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 9h6M9 13h6M9 17h3"/>' +
-        '</svg>' +
-      '</div>' +
-      '<div class="phase-badge">' + meta.phase + '</div>' +
-      '<div class="phase-title">' + meta.title + '</div>' +
-      '<p class="phase-text">' + meta.text + '</p>' +
-    '</div>';
+function populatePrendaSelects() {
+  function fill(id, values) {
+    var el = document.getElementById(id);
+    el.innerHTML = '<option value="">Sin especificar</option>' + values.map(function (v) {
+      return '<option value="' + escapeHtml(v) + '">' + escapeHtml(v) + '</option>';
+    }).join('');
+  }
+  fill('inputEstampado', Rules.ESTAMPADOS);
+  fill('inputTejido', Rules.TEJIDOS);
+  fill('inputCorte', Rules.CORTES);
+  fill('inputVolumen', Rules.VOLUMENES);
+  fill('inputLookOcasion', Rules.OCASIONES);
+  fill('inputLookEstilo', Rules.ESTILOS);
+  fill('inputLookTemporada', Rules.TEMPORADAS.concat(['todo el a\u00F1o']));
+  fill('inputWishCategoria', Rules.CATEGORIAS.map(function (c) { return c.id; }));
+  fill('inputWishPrioridad', Rules.PRIORIDADES);
+  fill('inputWishEstado', Rules.ESTADOS_WISH);
+}
+
+function chipHtml(key, value, label, active, extra) {
+  return '<button type="button" class="chip' + (active ? ' selected' : '') + '" data-chip="' + key + '" data-value="' + escapeHtml(value) + '"' + (extra || '') + '>' + label + '</button>';
+}
+
+function renderPrendaChips() {
+  document.getElementById('categoriaPrendaGrid').innerHTML = Rules.CATEGORIAS.map(function (c) {
+    return chipHtml('categoria', c.id, c.icono + ' ' + c.nombre, (window._prendaCategorias || []).indexOf(c.id) !== -1);
+  }).join('');
+  document.getElementById('colorPrincipalGrid').innerHTML = Rules.COLORES.map(function (c) {
+    return chipHtml('colorPrincipal', c.id, '<span class="chip-dot" style="background:' + c.hex + '"></span>' + c.nombre, window._prendaColorPrincipal === c.id);
+  }).join('');
+  document.getElementById('coloresSecundariosGrid').innerHTML = Rules.COLORES.map(function (c) {
+    return chipHtml('coloresSecundarios', c.id, '<span class="chip-dot" style="background:' + c.hex + '"></span>' + c.nombre, (window._prendaColoresSec || []).indexOf(c.id) !== -1);
+  }).join('');
+  document.getElementById('estilosGrid').innerHTML = Rules.ESTILOS.map(function (s) {
+    return chipHtml('estilos', s, s, (window._prendaEstilos || []).indexOf(s) !== -1);
+  }).join('');
+  document.getElementById('temporadasGrid').innerHTML = Rules.TEMPORADAS.map(function (t) {
+    return chipHtml('temporadas', t, t, (window._prendaTemporadas || []).indexOf(t) !== -1);
+  }).join('');
+}
+
+function renderPrendaFotosStrip() {
+  var strip = document.getElementById('prendaFotosStrip');
+  var imgs = prendaModalState.images || [];
+  var html = '';
+  for (var i = 0; i < imgs.length; i++) {
+    html += '<div class="prenda-foto-item"><img data-ref="' + escapeHtml(imgs[i].photo_ref) + '" data-size="thumb" alt="Foto de prenda">' +
+      '<button type="button" class="prenda-foto-del" data-del-foto="' + i + '">\u00D7</button></div>';
+  }
+  strip.innerHTML = html;
+  fillThumbs(strip);
+}
+
+function updateCategorySuggestion() {
+  var name = (document.getElementById('inputPrendaNombre').value || '').toLowerCase();
+  var el = document.getElementById('categorySuggestion');
+  var map = [
+    [/(camisa|camiseta|blusa|top|sudadera|jersey|chaleco|polo|top)/, 'superior'],
+    [/(pantal|falda|short|bermuda|legging)/, 'inferior'],
+    [/(vestido|mono)/, 'vestido'],
+    [/(zapat|bota|botin|sandalia|deportiva)/, 'calzado'],
+    [/(abrigo|chaqueta|blazer|gorro|bufanda|cazadora|trench)/, 'abrigo'],
+    [/(bolso|ri\u00F1onera|reloj|gafas|collar|pendiente|sombrero|cintur\u00F3n)/, 'accesorio']
+  ];
+  var hit = null;
+  for (var i = 0; i < map.length && !hit; i++) if (map[i][0].test(name)) hit = map[i][1];
+  if (!hit || (window._prendaCategorias || []).indexOf(hit) !== -1) { el.classList.add('hidden'); return; }
+  var cat = Rules.CATEGORIAS.filter(function (c) { return c.id === hit; })[0];
+  el.innerHTML = 'Sugerencia local por nombre: <strong>' + cat.nombre + '</strong> <button type="button" class="btn-link" id="btnApplySuggestion">Aplicar</button>';
+  el.dataset.suggestion = hit;
+  el.classList.remove('hidden');
+}
+
+function renderPaletaSuggestions() {
+  var el = document.getElementById('paletaSugerencias');
+  var palette = [];
+  for (var i = 0; i < prendaModalState.images.length; i++) {
+    palette = palette.concat(prendaModalState.images[i].palette || []);
+  }
+  var counts = {};
+  palette.forEach(function (p) {
+    var hex = typeof p === 'string' ? p : (p && p.hex);
+    if (!hex) return;
+    var share = (p && typeof p === 'object' && p.share) ? p.share : 1;
+    counts[hex] = (counts[hex] || 0) + share;
+  });
+  var keys = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 3);
+  if (!keys.length) { el.classList.add('hidden'); return; }
+  el.innerHTML = 'Paleta detectada localmente: ' + keys.map(function (hex) {
+    var c = Rules.classifyColor(hex);
+    return '<button type="button" class="paleta-chip" data-paleta-hex="' + escapeHtml(hex) + '" data-paleta-id="' + escapeHtml(c ? c.id : '') + '">' +
+      '<span class="chip-dot" style="background:' + escapeHtml(hex) + '"></span>' + escapeHtml(c ? c.nombre : hex) + '</button>';
+  }).join('');
+  el.classList.remove('hidden');
+}
+
+function storePrendaFiles(fileList) {
+  var files = Array.prototype.slice.call(fileList || []).filter(function (f) { return f && f.type && f.type.indexOf('image/') === 0; });
+  if (!files.length) return Promise.resolve();
+  return PhotoStore.init().then(function () {
+    return files.reduce(function (chain, file) {
+      return chain.then(function () {
+        return PhotoHash.sha256(file).then(function (ref) {
+          for (var i = 0; i < prendaModalState.images.length; i++) if (prendaModalState.images[i].photo_ref === ref) return;
+          return PhotoHash.analyze(file).then(function (info) {
+            var imgObj = { photo_ref: ref, phash: info.phash, palette: info.palette, width: info.width, height: info.height };
+            return PhotoStore.put(ref, 'thumb', info.thumb)
+              .then(function () { return PhotoStore.put(ref, 'full', info.full); })
+              .then(function () { prendaModalState.images.push(imgObj); });
+          });
+        });
+      });
+    }, Promise.resolve());
+  }).then(function () {
+    renderPrendaFotosStrip();
+    renderPaletaSuggestions();
+  });
+}
+
+function submitPrendaForm() {
+  var nombre = document.getElementById('inputPrendaNombre').value.trim();
+  if (!nombre) { showToast('Ponle un nombre a la prenda'); return; }
+  var customHex = document.getElementById('inputColorCustom').value;
+  var colorPrincipal = null;
+  if (window._prendaColorPrincipal === 'custom') {
+    var cls = Rules.classifyColor(customHex);
+    var rgbCustom = Rules.hexToRgb(customHex);
+    if (rgbCustom) {
+      colorPrincipal = {
+        id: cls ? cls.id : 'otro', nombre: cls ? cls.nombre : 'Personalizado',
+        hex: customHex, r: rgbCustom.r, g: rgbCustom.g, b: rgbCustom.b,
+        neutro: Rules.isNeutral({ colorPrincipal: rgbCustom })
+      };
+    }
+  } else if (window._prendaColorPrincipal) {
+    var c = Rules.COLORES.filter(function (x) { return x.id === window._prendaColorPrincipal; })[0];
+    if (c) {
+      var rgbC = Rules.hexToRgb(c.hex);
+      colorPrincipal = { id: c.id, nombre: c.nombre, hex: c.hex, r: rgbC.r, g: rgbC.g, b: rgbC.b, neutro: c.neutro };
+    }
+  }
+  var fields = {
+    nombre: nombre,
+    subcategoria: document.getElementById('inputPrendaSubcategoria').value.trim(),
+    categoria: (window._prendaCategorias && window._prendaCategorias[0]) || '',
+    colorPrincipal: colorPrincipal,
+    coloresSecundarios: (window._prendaColoresSec || []).slice(),
+    estampado: document.getElementById('inputEstampado').value,
+    tejido: document.getElementById('inputTejido').value,
+    corte: document.getElementById('inputCorte').value,
+    volumen: document.getElementById('inputVolumen').value,
+    estilos: (window._prendaEstilos || []).slice(),
+    temporadas: (window._prendaTemporadas || []).slice(),
+    marca: document.getElementById('inputPrendaMarca').value.trim(),
+    notas: document.getElementById('inputPrendaNotas').value.trim(),
+    favorito: document.getElementById('chkPrendaFavorito').checked,
+    images: prendaModalState.images.slice()
+  };
+  if (prendaModalState.id) {
+    var g = findGarment(prendaModalState.id);
+    if (g) Object.assign(g, fields);
+    showToast('Prenda actualizada');
+  } else {
+    appData.garments.push(Object.assign({ id: newGarmentId(), created_at: new Date().toISOString() }, fields));
+    showToast('Prenda creada');
+  }
+  appData.photoSyncStatus.imported = allImages().length;
+  closeModal('modalPrenda');
+  saveToSupabase().then(renderCurrentView);
+}
+
+function renderLooks() {
+  var html = '<div class="import-card"><div class="import-card-top">' +
+    '<div><div class="import-title">Mis looks</div><div class="import-sub">' + appData.outfits.length + ' looks guardados con tus prendas reales</div></div>' +
+    '<button class="btn btn-primary" id="btnNewLook">+ Nuevo look</button></div>' +
+    '<div class="filter-row"><select id="lookFiltro" class="form-select">' +
+      [['todos', 'Todos los looks'], ['favoritos', 'Favoritos']].concat(Rules.OCASIONES.map(function (o) { return [o, 'Ocasi\u00F3n: ' + o]; })).map(function (o) {
+        return '<option value="' + escapeHtml(o[0]) + '"' + (ui.lookFiltro === o[0] ? ' selected' : '') + '>' + escapeHtml(o[1]) + '</option>';
+      }).join('') +
+    '</select></div></div>';
+
+  var list = appData.outfits.filter(function (o) {
+    if (ui.lookFiltro === 'favoritos') return !!o.favorito;
+    if (ui.lookFiltro !== 'todos') return o.ocasion === ui.lookFiltro;
+    return true;
+  });
+  list.sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
+
+  if (!list.length) {
+    html += '<div class="phase-card"><div class="phase-title">' + (appData.outfits.length ? 'Sin resultados' : 'A\u00FAn no hay looks') + '</div>' +
+      '<p class="phase-text">' + (appData.outfits.length ? 'Cambia el filtro seleccionado.' : 'Crea tu primer look eligiendo prendas de tu armario, o pide una propuesta a Mi estilista.') + '</p>' +
+      (appData.outfits.length ? '' : '<button class="btn btn-primary" id="btnNewLook">+ Crear look</button>') + '</div>';
+  } else {
+    html += '<div class="looks-grid">';
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i];
+      var items = (o.items || []).map(findGarment).filter(Boolean);
+      html += '<div class="look-card" data-look="' + escapeHtml(o.id) + '">' +
+        '<div class="look-card-head"><div><div class="look-name">' + escapeHtml(o.nombre) + (o.favorito ? ' \u2605' : '') + '</div>' +
+        '<div class="look-sub">' + escapeHtml(o.ocasion || 'Sin ocasi\u00F3n') + (o.estilo ? ' \u00B7 ' + escapeHtml(o.estilo) : '') + '</div></div>' +
+        '<div class="look-actions">' +
+          '<button class="icon-btn" data-rate-look="' + escapeHtml(o.id) + '" title="Valorar">\u2605</button>' +
+          '<button class="icon-btn" data-fav-look="' + escapeHtml(o.id) + '" title="Favorito">' + (o.favorito ? '\u2605' : '\u2606') + '</button>' +
+          '<button class="icon-btn" data-edit-look="' + escapeHtml(o.id) + '" title="Editar">\u270E</button>' +
+          '<button class="icon-btn danger" data-del-look="' + escapeHtml(o.id) + '" title="Eliminar">\u00D7</button>' +
+        '</div></div>' +
+        '<div class="look-thumbs">' + items.map(function (g) {
+          var ref = firstRef(g);
+          return '<div class="look-thumb" title="' + escapeHtml(g.nombre) + '">' +
+            (ref ? '<img data-ref="' + escapeHtml(ref) + '" data-size="thumb" alt="' + escapeHtml(g.nombre) + '">' : '<span>?</span>') + '</div>';
+        }).join('') + '</div>' +
+        '<div class="look-items">' + items.map(function (g) { return escapeHtml(g.nombre); }).join(' \u00B7 ') + '</div>' +
+        renderFeedbackRow(o.id) +
+      '</div>';
+    }
+    html += '</div>';
+  }
+  var view = document.getElementById('viewLooks');
+  view.innerHTML = html;
+  fillThumbs(view);
+}
+
+function renderFeedbackRow(outfitId) {
+  var fb = null;
+  for (var i = 0; i < appData.outfitFeedback.length; i++) {
+    if (appData.outfitFeedback[i].outfit_id === outfitId) { fb = appData.outfitFeedback[i]; break; }
+  }
+  var opts = [['me_encanta', 'Me encanta'], ['me_gusta', 'Me gusta'], ['no_me_convence', 'No me convence']];
+  return '<div class="feedback-row">' + opts.map(function (o) {
+    return '<button type="button" class="feedback-btn' + (fb && fb.valoracion === o[0] ? ' selected' : '') + '" data-feedback="' + escapeHtml(outfitId) + '" data-valoracion="' + o[0] + '">' + o[1] + '</button>';
+  }).join('') + '</div>';
+}
+
+function setFeedback(outfitId, valoracion) {
+  var idx = -1;
+  for (var i = 0; i < appData.outfitFeedback.length; i++) if (appData.outfitFeedback[i].outfit_id === outfitId) { idx = i; break; }
+  var existing = idx !== -1 ? appData.outfitFeedback[idx] : null;
+  if (existing && existing.valoracion === valoracion) {
+    appData.outfitFeedback.splice(idx, 1);
+  } else if (existing) {
+    existing.valoracion = valoracion;
+    existing.created_at = new Date().toISOString();
+  } else {
+    appData.outfitFeedback.push({ id: uid('fb'), outfit_id: outfitId, valoracion: valoracion, created_at: new Date().toISOString() });
+  }
+  showToast('Valoraci\u00F3n guardada: el motor ajustar\u00E1 sus reglas');
+  saveToSupabase().then(renderCurrentView);
+}
+
+function openLookModal(id, presetItems) {
+  var o = id ? findOutfit(id) : null;
+  lookModalState = {
+    id: o ? o.id : null,
+    selected: o ? (o.items || []).slice() : (presetItems ? presetItems.slice() : [])
+  };
+  document.getElementById('lookModalTitle').textContent = o ? 'Editar look' : 'Nuevo look';
+  document.getElementById('inputLookNombre').value = o ? (o.nombre || '') : '';
+  document.getElementById('inputLookOcasion').value = o ? (o.ocasion || '') : (ui.estilistaOcasion || '');
+  document.getElementById('inputLookEstilo').value = o ? (o.estilo || '') : '';
+  document.getElementById('inputLookTemporada').value = o ? (o.temporada || '') : (ui.estilistaTemporada || '');
+  document.getElementById('inputLookNotas').value = o ? (o.notas || '') : '';
+  document.getElementById('chkLookFavorito').checked = !!(o && o.favorito);
+  renderLookSelector();
+  openModal('modalLook');
+}
+
+function renderLookSelector() {
+  var el = document.getElementById('lookPrendasSelector');
+  var html = '';
+  Rules.CATEGORIAS.forEach(function (cat) {
+    var items = appData.garments.filter(function (g) { return g.categoria === cat.id; });
+    if (!items.length) return;
+    html += '<div class="look-cat-group"><div class="look-cat-title">' + cat.icono + ' ' + cat.nombre + '</div><div class="look-cat-items">';
+    items.forEach(function (g) {
+      var sel = lookModalState.selected.indexOf(g.id) !== -1;
+      var ref = firstRef(g);
+      html += '<button type="button" class="look-pick' + (sel ? ' selected' : '') + '" data-pick-garment="' + escapeHtml(g.id) + '">' +
+        (ref ? '<img data-ref="' + escapeHtml(ref) + '" data-size="thumb" alt="' + escapeHtml(g.nombre) + '">' : '<span class="look-pick-empty">?</span>') +
+        '<span>' + escapeHtml(g.nombre) + '</span></button>';
+    });
+    html += '</div></div>';
+  });
+  if (!html) html = '<div class="empty-state"><p class="empty-title">Sin prendas clasificadas</p><p class="empty-sub">Clasifica tus prendas en Mi armario para componer looks</p></div>';
+  el.innerHTML = html;
+  fillThumbs(el);
+}
+
+function submitLookForm() {
+  var nombre = document.getElementById('inputLookNombre').value.trim();
+  if (!nombre) { showToast('Ponle un nombre al look'); return; }
+  if (!lookModalState.selected.length) { showToast('Selecciona al menos una prenda'); return; }
+  var fields = {
+    nombre: nombre,
+    items: lookModalState.selected.slice(),
+    ocasion: document.getElementById('inputLookOcasion').value,
+    estilo: document.getElementById('inputLookEstilo').value,
+    temporada: document.getElementById('inputLookTemporada').value,
+    notas: document.getElementById('inputLookNotas').value.trim(),
+    favorito: document.getElementById('chkLookFavorito').checked
+  };
+  if (lookModalState.id) {
+    var o = findOutfit(lookModalState.id);
+    if (o) Object.assign(o, fields);
+    showToast('Look actualizado');
+  } else {
+    appData.outfits.push(Object.assign({ id: uid('o'), created_at: new Date().toISOString() }, fields));
+    showToast('Look guardado');
+  }
+  closeModal('modalLook');
+  saveToSupabase().then(renderCurrentView);
+}
+
+function deleteLook(id) {
+  showConfirm('\u00BF Eliminar este look?', function () {
+    appData.outfits = appData.outfits.filter(function (o) { return o.id !== id; });
+    appData.outfitFeedback = appData.outfitFeedback.filter(function (f) { return f.outfit_id !== id; });
+    appData.outfitCalendar = appData.outfitCalendar.filter(function (e) { return e.outfit_id !== id; });
+    saveToSupabase().then(renderCurrentView);
+  });
+}
+
+function renderEstilista() {
+  var canGenerate = appData.garments.length >= 3;
+  var html = '<div class="import-card"><div class="import-card-top">' +
+    '<div><div class="import-title">Mi estilista</div><div class="import-sub">Motor determinista local: sin IA, sin env\u00EDo de fotos</div></div>' +
+    '<button class="btn btn-primary" id="btnQuickOutfit"' + (canGenerate ? '' : ' disabled') + '>No s\u00E9 qu\u00E9 ponerme</button></div>' +
+    '<div class="filter-row">' +
+      '<select id="estOcasion" class="form-select">' + Rules.OCASIONES.map(function (o) {
+        return '<option value="' + escapeHtml(o) + '"' + (ui.estilistaOcasion === o ? ' selected' : '') + '>' + escapeHtml(o) + '</option>';
+      }).join('') + '</select>' +
+      '<select id="estEstilo" class="form-select"><option value="">Cualquier estilo</option>' + Rules.ESTILOS.map(function (s) {
+        return '<option value="' + escapeHtml(s) + '"' + (ui.estilistaEstilo === s ? ' selected' : '') + '>' + escapeHtml(s) + '</option>';
+      }).join('') + '</select>' +
+      '<select id="estTemporada" class="form-select"><option value="">Seg\u00FAn clima / temporada</option>' + Rules.TEMPORADAS.map(function (t) {
+        return '<option value="' + escapeHtml(t) + '"' + (ui.estilistaTemporada === t ? ' selected' : '') + '>' + escapeHtml(t) + '</option>';
+      }).join('') + '</select>' +
+      '<input type="number" id="estTemp" class="filter-input" style="max-width:110px" placeholder="Temp \u00B0C" value="' + escapeHtml(ui.estilistaTemp) + '">' +
+    '</div>' +
+    '<div class="weather-bar"><span id="weatherStatus">' + escapeHtml(ui.weatherStatus || 'Temperatura opcional: introd\u00F3cela o usa tu ubicaci\u00F3n') + '</span>' +
+      '<button class="btn btn-secondary btn-sm" id="btnWeather">Usar mi ubicaci\u00F3n</button></div>' +
+  '</div>';
+
+  if (!canGenerate) {
+    html += '<div class="phase-card"><div class="phase-title">Faltan prendas para proponer looks</div>' +
+      '<p class="phase-text">Necesitas calzado y (superior + inferior) o un vestido, con su categor\u00EDa asignada. Clasifica tu armario y vuelve aqu\u00ED.</p></div>';
+  } else if (ui.estilistaMensaje) {
+    html += '<div class="phase-card"><div class="phase-title">Sin propuesta</div><p class="phase-text">' + escapeHtml(ui.estilistaMensaje) + '</p></div>';
+  }
+
+  if (ui.estilistaResultados && ui.estilistaResultados.length) {
+    html += '<h2 class="section-title">Propuestas del motor</h2><div class="looks-grid">';
+    for (var i = 0; i < ui.estilistaResultados.length; i++) {
+      var prop = ui.estilistaResultados[i];
+      var items = prop.items.map(findGarment).filter(Boolean);
+      html += '<div class="look-card proposal-card">' +
+        '<div class="look-card-head"><div><div class="look-name">Propuesta ' + (i + 1) + '</div>' +
+        '<div class="look-sub">Afinidad ' + prop.score + (ui.estilistaTemp !== '' ? ' \u00B7 ' + escapeHtml(ui.estilistaTemp) + '\u00B0C' : '') + '</div></div>' +
+        '<button class="btn btn-primary btn-sm" data-save-proposal="' + i + '">Guardar look</button></div>' +
+        '<div class="look-thumbs">' + items.map(function (g) {
+          var ref = firstRef(g);
+          return '<div class="look-thumb" title="' + escapeHtml(g.nombre) + '">' +
+            (ref ? '<img data-ref="' + escapeHtml(ref) + '" data-size="thumb" alt="' + escapeHtml(g.nombre) + '">' : '<span>?</span>') + '</div>';
+        }).join('') + '</div>' +
+        '<div class="look-items">' + items.map(function (g) { return escapeHtml(g.nombre); }).join(' \u00B7 ') + '</div>' +
+        (prop.reasons.length ? '<div class="reason-list">' + prop.reasons.slice(0, 4).map(function (r) {
+          return '<span class="reason">' + escapeHtml(r) + '</span>';
+        }).join('') + '</div>' : '') +
+      '</div>';
+    }
+    html += '</div>';
+  }
+  var view = document.getElementById('viewEstilista');
+  view.innerHTML = html;
+  fillThumbs(view);
+}
+
+function currentEstilistaOptions() {
+  var temp = ui.estilistaTemp === '' ? null : Number(ui.estilistaTemp);
+  var tempVal = temp != null && !isNaN(temp) ? temp : null;
+  var temporada = ui.estilistaTemporada || (tempVal != null ? Rules.weatherSeason(tempVal) : '');
+  return {
+    ocasion: ui.estilistaOcasion,
+    estilo: ui.estilistaEstilo,
+    temporada: temporada,
+    temp: tempVal
+  };
+}
+
+function generateProposals(count) {
+  var res = Rules.generateOutfits(appData, currentEstilistaOptions(), count || 3);
+  if (res.insufficient) {
+    ui.estilistaResultados = null;
+    ui.estilistaMensaje = res.message;
+  } else {
+    ui.estilistaResultados = res.outfits;
+    ui.estilistaMensaje = '';
+  }
+  renderEstilista();
+}
+
+function fetchWeather() {
+  if (!navigator.geolocation) {
+    ui.weatherStatus = 'La geolocalizaci\u00F3n no est\u00E1 disponible; introduce la temperatura manualmente.';
+    renderEstilista();
+    return;
+  }
+  ui.weatherStatus = 'Consultando Open-Meteo\u2026';
+  renderEstilista();
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    var lat = pos.coords.latitude, lon = pos.coords.longitude;
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&current=temperature_2m';
+    fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (json) {
+      var t = json && json.current && json.current.temperature_2m;
+      if (t == null) throw new Error('Sin temperatura');
+      ui.estilistaTemp = String(Math.round(t));
+      ui.weatherStatus = 'Temperatura actual: ' + Math.round(t) + '\u00B0C (Open-Meteo) \u00B7 Temporada: ' + (Rules.weatherSeason(t) || '?');
+      ui.estilistaResultados = null;
+      renderEstilista();
+    }).catch(function () {
+      ui.weatherStatus = 'No se pudo consultar Open-Meteo; introduce la temperatura manualmente.';
+      renderEstilista();
+    });
+  }, function () {
+    ui.weatherStatus = 'Permiso de ubicaci\u00F3n denegado; introduce la temperatura manualmente.';
+    renderEstilista();
+  }, { timeout: 8000 });
+}
+
+function renderStyleProfile() {
+  var prefs = appData.stylePreferences;
+  var stats = Rules.computeFeedbackStats(appData);
+  var html = '<h2 class="section-title">Perfil de estilo (preferencias)</h2>' +
+    '<div class="config-card">' +
+      '<div class="config-row"><span class="config-label">Valoraciones registradas</span><span class="config-value">' + stats.count + '</span></div>' +
+    '</div>' +
+    '<div class="profile-group"><div class="profile-label">Colores que te gustan</div><div class="chip-grid" id="prefLikedColors">' +
+      Rules.COLORES.map(function (c) { return chipHtml('prefLikedColors', c.id, '<span class="chip-dot" style="background:' + c.hex + '"></span>' + c.nombre, (prefs.likedColors || []).indexOf(c.id) !== -1); }).join('') +
+    '</div></div>' +
+    '<div class="profile-group"><div class="profile-label">Colores que descartas</div><div class="chip-grid" id="prefDislikedColors">' +
+      Rules.COLORES.map(function (c) { return chipHtml('prefDislikedColors', c.id, '<span class="chip-dot" style="background:' + c.hex + '"></span>' + c.nombre, (prefs.dislikedColors || []).indexOf(c.id) !== -1); }).join('') +
+    '</div></div>' +
+    '<div class="profile-group"><div class="profile-label">Estilos que te gustan</div><div class="chip-grid" id="prefLikedStyles">' +
+      Rules.ESTILOS.map(function (s) { return chipHtml('prefLikedStyles', s, s, (prefs.likedStyles || []).indexOf(s) !== -1); }).join('') +
+    '</div></div>' +
+    '<div class="profile-group"><div class="profile-label">Estilos que descartas</div><div class="chip-grid" id="prefDislikedStyles">' +
+      Rules.ESTILOS.map(function (s) { return chipHtml('prefDislikedStyles', s, s, (prefs.dislikedStyles || []).indexOf(s) !== -1); }).join('') +
+    '</div></div>' +
+    '<p class="profile-note">Estas preferencias y tus valoraciones de looks ajustan los pesos del motor de reglas local, sin IA.</p>';
+  return html;
+}
+
+function renderInspiracion() {
+  var diag = Rules.buildDiagnosis(appData);
+  var gaps = Rules.buildGaps(appData, diag);
+  var html = '<div class="tabs">' +
+    [['diagnostico', 'Diagn\u00F3stico'], ['gaps', 'Gaps / Wishlist'], ['tendencias', 'Tendencias']].map(function (t) {
+      return '<button class="tab' + (ui.inspiracionTab === t[0] ? ' active' : '') + '" data-insp-tab="' + t[0] + '">' + t[1] + '</button>';
+    }).join('') + '</div>';
+
+  if (ui.inspiracionTab === 'diagnostico') {
+    html += '<div class="diag-summary"><div class="diag-metric"><strong>' + diag.totalPrendas + '</strong><span>Prendas</span></div>' +
+      '<div class="diag-metric"><strong>' + diag.clasificadas + '</strong><span>Clasificadas</span></div>' +
+      '<div class="diag-metric"><strong>' + diag.totalLooks + '</strong><span>Looks</span></div>' +
+      '<div class="diag-metric"><strong>' + diag.prendasSinUsar + '</strong><span>Sin usar</span></div></div>' +
+      '<p class="profile-note">' + escapeHtml(diag.aviso) + '</p>';
+    var findings = diag.findings.filter(function (f) { return (appData.diagnosisDismissed || []).indexOf(f.id) === -1; });
+    if (!findings.length) html += '<div class="empty-state"><p class="empty-title">Sin hallazgos pendientes</p><p class="empty-sub">Tus datos est\u00E1n al d\u00EDa seg\u00FAn las reglas locales</p></div>';
+    else {
+      html += '<div class="findings-list">';
+      findings.forEach(function (f) {
+        html += '<div class="finding-card ' + f.nivel + '">' +
+          '<div class="finding-head"><strong>' + escapeHtml(f.titulo) + '</strong>' +
+          '<button class="icon-btn" data-dismiss-finding="' + escapeHtml(f.id) + '" title="Descartar">\u00D7</button></div>' +
+          '<p>' + escapeHtml(f.detalle) + '</p>' +
+          (f.garment_ids && f.garment_ids.length ? '<div class="reason-list">' + f.garment_ids.slice(0, 4).map(function (id) {
+            var g = findGarment(id);
+            if (!g) return '';
+            var ref = firstRef(g);
+            return '<span class="mini-garment">' + (ref ? '<img data-ref="' + escapeHtml(ref) + '" data-size="thumb" alt="">' : '') + escapeHtml(g.nombre) + '</span>';
+          }).join('') + '</div>' : '') +
+        '</div>';
+      });
+      html += '</div>';
+    }
+  } else if (ui.inspiracionTab === 'gaps') {
+    html += '<div class="import-card"><div class="import-card-top">' +
+      '<div><div class="import-title">Wardrobe Gaps</div><div class="import-sub">Sugerencias calculadas a partir de tus huecos reales; t\u00FA decides qu\u00E9 a\u00F1adir</div></div>' +
+      '<button class="btn btn-primary" id="btnNewWish">+ A\u00F1adir a wishlist</button></div></div>';
+    if (gaps.recommendations.length) {
+      html += '<h2 class="section-title">Recomendaciones autom\u00E1ticas (' + gaps.recommendations.length + ')</h2><div class="findings-list">';
+      gaps.recommendations.forEach(function (r, idx) {
+        html += '<div class="finding-card oportunidad"><div class="finding-head"><strong>' + escapeHtml(r.descripcion) + '</strong>' +
+          '<button class="btn btn-primary btn-sm" data-add-gap="' + idx + '">A\u00F1adir</button></div>' +
+          '<p>' + escapeHtml(r.justificacion) + ' \u00B7 Prioridad: ' + escapeHtml(r.prioridad) + '</p></div>';
+      });
+      html += '</div>';
+    }
+    html += '<h2 class="section-title">Tu wishlist (' + appData.wishlist.length + ')</h2>';
+    if (!appData.wishlist.length) html += '<div class="empty-state"><p class="empty-title">Wishlist vac\u00EDa</p></div>';
+    else {
+      html += '<div class="findings-list">';
+      appData.wishlist.forEach(function (w) {
+        html += '<div class="finding-card info"><div class="finding-head"><strong>' + escapeHtml(w.descripcion) + '</strong>' +
+          '<span class="wish-badge ' + escapeHtml(w.estado) + '">' + escapeHtml(w.estado) + '</span></div>' +
+          '<p>' + escapeHtml(w.categoria || '') + (w.prioridad ? ' \u00B7 ' + escapeHtml(w.prioridad) : '') + (w.precio ? ' \u00B7 ' + w.precio + ' \u20AC' : '') + '</p>' +
+          (w.justificacion ? '<p class="wish-just">' + escapeHtml(w.justificacion) + '</p>' : '') +
+          '<div class="wish-actions"><button class="btn-link" data-edit-wish="' + escapeHtml(w.id) + '">Editar</button>' +
+          '<button class="btn-link danger" data-del-wish="' + escapeHtml(w.id) + '">Eliminar</button></div></div>';
+      });
+      html += '</div>';
+    }
+    if (gaps.opportunities.length) {
+      html += '<h2 class="section-title">Combinaciones sin probar</h2><div class="findings-list">' +
+        gaps.opportunities.map(function (o) {
+          return '<div class="finding-card oportunidad"><strong>' + escapeHtml(o.titulo) + '</strong><p>' + escapeHtml(o.detalle) + '</p></div>';
+        }).join('') + '</div>';
+    }
+  } else {
+    html += '<div class="import-card"><div class="import-card-top">' +
+      '<div><div class="import-title">Referencias de tendencias</div><div class="import-sub">Tus fuentes manuales, contrastadas con tu armario sin IA</div></div>' +
+      '<button class="btn btn-primary" id="btnNewTendencia">+ Nueva referencia</button></div></div>';
+    if (!appData.tendencias.length) {
+      html += '<div class="phase-card"><div class="phase-title">Sin referencias guardadas</div>' +
+        '<p class="phase-text">A\u00F1ade revistas, tiendas o enlaces que te inspiren y compara paletas y estilos con tus prendas.</p></div>';
+    } else {
+      html += '<div class="findings-list">';
+      appData.tendencias.forEach(function (t) {
+        var matches = matchTendencia(t);
+        html += '<div class="finding-card info"><div class="finding-head"><strong>' + escapeHtml(t.titulo) + '</strong>' +
+          '<div><button class="icon-btn" data-edit-tend="' + escapeHtml(t.id) + '" title="Editar">\u270E</button>' +
+          '<button class="icon-btn danger" data-del-tend="' + escapeHtml(t.id) + '" title="Eliminar">\u00D7</button></div></div>' +
+          '<p>' + escapeHtml(t.medio || 'Sin medio') + (t.fecha ? ' \u00B7 ' + escapeHtml(t.fecha) : '') + '</p>' +
+          (t.notas ? '<p>' + escapeHtml(t.notas) + '</p>' : '') +
+          (t.url ? '<p><a href="' + escapeHtml(t.url) + '" target="_blank" rel="noopener noreferrer">Abrir enlace</a></p>' : '') +
+          '<div class="reason-list"><span class="reason">' + matches + '</span></div></div>';
+      });
+      html += '</div>';
+    }
+  }
+  var view = document.getElementById('viewInspiracion');
+  view.innerHTML = html;
+  fillThumbs(view);
+}
+
+function matchTendencia(t) {
+  var text = [t.titulo, t.notas].join(' ').toLowerCase();
+  var hits = 0;
+  Rules.ESTILOS.forEach(function (s) { if (text.indexOf(s) !== -1) hits++; });
+  Rules.COLORES.forEach(function (c) {
+    if (text.indexOf(c.nombre.toLowerCase()) !== -1 && appData.garments.some(function (g) { return g.colorPrincipal && g.colorPrincipal.id === c.id; })) hits++;
+  });
+  return hits ? hits + ' coincidencia(s) local(es) con tu armario' : 'Sin coincidencias detectadas por texto/paleta';
+}
+
+function openWishlistModal(id, preset) {
+  wishlistEditId = id || null;
+  wishlistPreset = (!id && preset) ? preset : null;
+  var w = id ? appData.wishlist.filter(function (x) { return x.id === id; })[0] : preset;
+  document.getElementById('wishlistModalTitle').textContent = id ? 'Editar recomendaci\u00F3n' : 'Nueva recomendaci\u00F3n';
+  document.getElementById('inputWishDescripcion').value = w ? (w.descripcion || '') : '';
+  document.getElementById('inputWishCategoria').value = w ? (w.categoria || 'superior') : 'superior';
+  document.getElementById('inputWishPrioridad').value = w ? (w.prioridad || 'interesante') : 'interesante';
+  document.getElementById('inputWishEstado').value = w ? (w.estado || 'pendiente') : 'pendiente';
+  document.getElementById('inputWishPrecio').value = w && w.precio != null ? w.precio : '';
+  document.getElementById('inputWishJustificacion').value = w ? (w.justificacion || '') : '';
+  openModal('modalWishlist');
+}
+
+function submitWishlistForm() {
+  var desc = document.getElementById('inputWishDescripcion').value.trim();
+  if (!desc) { showToast('Describe qu\u00E9 necesitas'); return; }
+  var fields = {
+    descripcion: desc,
+    categoria: document.getElementById('inputWishCategoria').value,
+    prioridad: document.getElementById('inputWishPrioridad').value,
+    estado: document.getElementById('inputWishEstado').value,
+    precio: document.getElementById('inputWishPrecio').value ? Number(document.getElementById('inputWishPrecio').value) : null,
+    justificacion: document.getElementById('inputWishJustificacion').value.trim()
+  };
+  if (wishlistEditId) {
+    var w = appData.wishlist.filter(function (x) { return x.id === wishlistEditId; })[0];
+    if (w) Object.assign(w, fields);
+  } else {
+    var extra = wishlistPreset ? {
+      clave: wishlistPreset.clave || ('manual_' + desc.toLowerCase().slice(0, 40)),
+      origen: wishlistPreset.origen || 'manual',
+      garment_ids: Array.isArray(wishlistPreset.garment_ids) ? wishlistPreset.garment_ids.slice() : []
+    } : { clave: 'manual_' + desc.toLowerCase().slice(0, 40), origen: 'manual', garment_ids: [] };
+    appData.wishlist.push(Object.assign({ id: uid('w'), created_at: new Date().toISOString() }, extra, fields));
+  }
+  wishlistPreset = null;
+  closeModal('modalWishlist');
+  saveToSupabase().then(renderInspiracion);
+}
+
+function openTendenciaModal(id) {
+  tendenciaEditId = id || null;
+  var t = id ? appData.tendencias.filter(function (x) { return x.id === id; })[0] : null;
+  document.getElementById('tendenciaModalTitle').textContent = id ? 'Editar referencia' : 'Nueva referencia';
+  document.getElementById('inputTendenciaTitulo').value = t ? (t.titulo || '') : '';
+  document.getElementById('inputTendenciaMedio').value = t ? (t.medio || '') : '';
+  document.getElementById('inputTendenciaUrl').value = t ? (t.url || '') : '';
+  document.getElementById('inputTendenciaFecha').value = t ? (t.fecha || '') : '';
+  document.getElementById('inputTendenciaNotas').value = t ? (t.notas || '') : '';
+  openModal('modalTendencia');
+}
+
+function submitTendenciaForm() {
+  var titulo = document.getElementById('inputTendenciaTitulo').value.trim();
+  if (!titulo) { showToast('Describe la referencia'); return; }
+  var fields = {
+    titulo: titulo,
+    medio: document.getElementById('inputTendenciaMedio').value.trim(),
+    url: document.getElementById('inputTendenciaUrl').value.trim(),
+    fecha: document.getElementById('inputTendenciaFecha').value,
+    notas: document.getElementById('inputTendenciaNotas').value.trim()
+  };
+  if (tendenciaEditId) {
+    var t = appData.tendencias.filter(function (x) { return x.id === tendenciaEditId; })[0];
+    if (t) Object.assign(t, fields);
+  } else {
+    appData.tendencias.push(Object.assign({ id: uid('t'), created_at: new Date().toISOString() }, fields));
+  }
+  closeModal('modalTendencia');
+  saveToSupabase().then(renderInspiracion);
+}
+
+function monthLabel(ym) {
+  var parts = ym.split('-');
+  var d = new Date(Number(parts[0]), Number(parts[1]) - 1, 1);
+  return d.toLocaleString('es-ES', { month: 'long', year: 'numeric' });
+}
+
+function shiftMonth(ym, delta) {
+  var parts = ym.split('-');
+  var d = new Date(Number(parts[0]), Number(parts[1]) - 1 + delta, 1);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+function renderAgenda() {
+  var mes = ui.agendaMes;
+  var entries = appData.outfitCalendar.filter(function (e) { return (e.fecha || '').indexOf(mes) === 0; })
+    .sort(function (a, b) { return (a.fecha || '').localeCompare(b.fecha || ''); });
+  var html = '<div class="import-card"><div class="import-card-top">' +
+    '<div><div class="import-title">Mi agenda</div><div class="import-sub">' + appData.outfitCalendar.length + ' registros de looks planificados o usados</div></div>' +
+    '<button class="btn btn-primary" id="btnNewAgenda"' + (appData.outfits.length ? '' : ' disabled') + '>+ A\u00F1adir look</button></div>' +
+    '<div class="month-nav"><button class="icon-btn" id="btnPrevMonth" aria-label="Mes anterior">&#8249;</button>' +
+    '<strong>' + escapeHtml(monthLabel(mes)) + '</strong>' +
+    '<button class="icon-btn" id="btnNextMonth" aria-label="Mes siguiente">&#8250;</button></div></div>';
+
+  if (!entries.length) {
+    html += '<div class="phase-card"><div class="phase-title">Sin looks en ' + escapeHtml(monthLabel(mes)) + '</div>' +
+      '<p class="phase-text">' + (appData.outfits.length ? 'Programa un look para este mes y controla qu\u00E9 prendas usas.' : 'Crea primero un look en Mis looks para poder a\u00F1adirlo a la agenda.') + '</p></div>';
+  } else {
+    html += '<div class="findings-list">';
+    entries.forEach(function (e) {
+      var o = findOutfit(e.outfit_id);
+      var items = o ? (o.items || []).map(findGarment).filter(Boolean) : [];
+      html += '<div class="finding-card info"><div class="finding-head"><strong>' + escapeHtml(e.fecha) + (o ? ' \u00B7 ' + escapeHtml(o.nombre) : ' \u00B7 Look eliminado') + '</strong>' +
+        '<button class="icon-btn danger" data-del-agenda="' + escapeHtml(e.id) + '" title="Eliminar">\u00D7</button></div>' +
+        (items.length ? '<div class="look-thumbs">' + items.map(function (g) {
+          var ref = firstRef(g);
+          return '<div class="look-thumb" title="' + escapeHtml(g.nombre) + '">' +
+            (ref ? '<img data-ref="' + escapeHtml(ref) + '" data-size="thumb" alt="' + escapeHtml(g.nombre) + '">' : '<span>?</span>') + '</div>';
+        }).join('') + '</div>' : '') +
+        (e.nota ? '<p>' + escapeHtml(e.nota) + '</p>' : '') + '</div>';
+    });
+    html += '</div>';
+  }
+
+  if (appData.outfitCalendar.length) {
+    var usage = {};
+    appData.outfitCalendar.forEach(function (e) {
+      var o = findOutfit(e.outfit_id);
+      if (o) (o.items || []).forEach(function (id) { usage[id] = (usage[id] || 0) + 1; });
+    });
+    var top = Object.keys(usage).sort(function (a, b) { return usage[b] - usage[a]; }).slice(0, 5);
+    html += '<h2 class="section-title">Prendas m\u00E1s usadas en agenda</h2><div class="reason-list">' +
+      top.map(function (id) {
+        var g = findGarment(id);
+        return g ? '<span class="reason">' + escapeHtml(g.nombre) + ' (' + usage[id] + ')</span>' : '';
+      }).join('') + '</div>';
+  }
+  var view = document.getElementById('viewAgenda');
+  view.innerHTML = html;
+  fillThumbs(view);
+}
+
+function openAgendaModal() {
+  var options = appData.outfits.map(function (o) {
+    return '<option value="' + escapeHtml(o.id) + '">' + escapeHtml(o.nombre) + '</option>';
+  }).join('');
+  var html = '<div class="modal" id="modalAgenda"><div class="modal-overlay" data-close="modalAgenda"></div>' +
+    '<div class="modal-panel"><div class="modal-header"><h2>A\u00F1adir a la agenda</h2>' +
+    '<button class="modal-close" data-close="modalAgenda" aria-label="Cerrar">&#x2715;</button></div>' +
+    '<form id="agendaForm"><div class="form-group"><label for="inputAgendaLook">Look</label><select id="inputAgendaLook" class="form-select">' + options + '</select></div>' +
+    '<div class="form-group"><label for="inputAgendaFecha">Fecha</label><input type="date" id="inputAgendaFecha" value="' + new Date().toISOString().slice(0, 10) + '" required></div>' +
+    '<div class="form-group"><label for="inputAgendaNota">Nota</label><input type="text" id="inputAgendaNota" placeholder="Opcional"></div>' +
+    '<button type="submit" class="btn btn-primary btn-block">Guardar</button></form></div></div>';
+  var host = document.getElementById('modalHost') || document.body;
+  var temp = document.createElement('div');
+  temp.innerHTML = html;
+  var el = temp.firstElementChild;
+  host.appendChild(el);
+  el.classList.add('open');
+  document.body.style.overflow = 'hidden';
+  el.addEventListener('click', function (e) {
+    if (e.target.matches('[data-close]')) {
+      el.remove();
+      document.body.style.overflow = '';
+    }
+  });
+  el.querySelector('#agendaForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    appData.outfitCalendar.push({
+      id: uid('cal'), fecha: document.getElementById('inputAgendaFecha').value,
+      outfit_id: document.getElementById('inputAgendaLook').value,
+      nota: document.getElementById('inputAgendaNota').value.trim()
+    });
+    ui.agendaMes = document.getElementById('inputAgendaFecha').value.slice(0, 7);
+    el.remove();
+    document.body.style.overflow = '';
+    saveToSupabase().then(renderAgenda);
+  });
 }
 
 function renderConfig() {
@@ -541,9 +1440,9 @@ function renderConfig() {
     '<div class="config-row"><span class="config-label">\u00DAltima importaci\u00F3n</span><span class="config-value">' + escapeHtml(formatDate(appData.photoSyncStatus.lastImport)) + '</span></div>' +
     '<div class="config-row"><span class="config-label">\u00DAltima sincronizaci\u00F3n</span><span class="config-value">' + escapeHtml(updated) + '</span></div>' +
     '</div>' +
+    renderStyleProfile() +
     '<button class="btn btn-secondary btn-logout" id="btnLogout">Cerrar sesi\u00F3n</button>';
   document.getElementById('configContent').innerHTML = html;
-  document.getElementById('btnLogout').addEventListener('click', logout);
 
   var isAdmin = currentUserEmail === ADMIN_EMAIL;
   document.getElementById('usuariosSection').classList.toggle('hidden', !isAdmin);
@@ -557,9 +1456,7 @@ function switchView(view) {
     item.classList.toggle('active', item.dataset.view === view);
   });
   var ids = ['viewArmario', 'viewLooks', 'viewEstilista', 'viewInspiracion', 'viewAgenda', 'viewConfig'];
-  ids.forEach(function(id) {
-    document.getElementById(id).classList.remove('active');
-  });
+  ids.forEach(function(id) { document.getElementById(id).classList.remove('active'); });
   var viewEl = document.getElementById('view' + view.charAt(0).toUpperCase() + view.slice(1));
   if (viewEl) viewEl.classList.add('active');
   document.getElementById('headerTitle').textContent = VIEWS[view].title;
@@ -567,42 +1464,16 @@ function switchView(view) {
   refreshCurrentView();
 }
 
-function showToast(msg) {
-  var toast = document.getElementById('toast');
-  if (!toast) return;
-  toast.textContent = msg;
-  toast.classList.add('show');
-  clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(function() { toast.classList.remove('show'); }, 2000);
+function refreshCurrentView() {
+  if (currentView === 'armario') renderArmario();
+  else if (currentView === 'looks') renderLooks();
+  else if (currentView === 'estilista') renderEstilista();
+  else if (currentView === 'inspiracion') renderInspiracion();
+  else if (currentView === 'agenda') renderAgenda();
+  else if (currentView === 'config') renderConfig();
 }
 
-var toastTimeout;
-var confirmCallback = null;
-
-function showConfirm(message, onConfirm, buttonText) {
-  confirmCallback = onConfirm;
-  document.getElementById('confirmText').textContent = message;
-  document.getElementById('btnConfirmOk').textContent = buttonText || 'Eliminar';
-  if (buttonText === 'Crear') {
-    document.getElementById('confirmIcon').innerHTML = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2ecc71" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
-  } else {
-    document.getElementById('confirmIcon').innerHTML = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e74c3c" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>';
-  }
-  document.getElementById('modalConfirm').classList.add('open');
-  document.body.style.overflow = 'hidden';
-}
-
-function closeConfirm() {
-  confirmCallback = null;
-  document.getElementById('modalConfirm').classList.remove('open');
-  document.body.style.overflow = '';
-}
-
-function escapeHtml(str) {
-  var div = document.createElement('div');
-  div.appendChild(document.createTextNode(str == null ? '' : String(str)));
-  return div.innerHTML;
-}
+function renderCurrentView() { refreshCurrentView(); }
 
 function renderUsuarios() {
   if (!supabaseClient) return;
@@ -632,69 +1503,257 @@ function openUsuarioModal(email) {
   document.getElementById('inviteEmail').value = email || '';
   document.getElementById('editUsuarioEmail').value = email || '';
   document.getElementById('usuarioModalTitle').textContent = email ? 'Editar usuario' : 'Nuevo usuario';
-  document.getElementById('modalUsuario').classList.add('open');
+  openModal('modalUsuario');
   setTimeout(function() { document.getElementById('inviteEmail').focus(); }, 350);
-}
-
-function closeUsuarioModal() {
-  document.getElementById('modalUsuario').classList.remove('open');
-  document.getElementById('editUsuarioEmail').value = '';
 }
 
 function saveUsuario() {
   var input = document.getElementById('inviteEmail');
   var email = input.value.trim();
-  if (!email || email.indexOf('@') === -1) {
-    showToast('Email no v\u00E1lido');
-    return;
-  }
+  if (!email || email.indexOf('@') === -1) { showToast('Email no v\u00E1lido'); return; }
   if (!supabaseClient) return;
   var oldEmail = document.getElementById('editUsuarioEmail').value;
   var doInsert = function() {
     supabaseClient.from('allowed_emails').insert({ app_id: APP_ID, email: email }).then(function(res) {
-      if (res.error) {
-        showToast('Error al guardar: ' + res.error.message);
-      } else {
-        closeUsuarioModal();
-        renderUsuarios();
-        showToast(oldEmail ? 'Usuario actualizado' : 'Usuario a\u00F1adido');
-      }
+      if (res.error) showToast('Error al guardar: ' + res.error.message);
+      else { closeModal('modalUsuario'); renderUsuarios(); showToast(oldEmail ? 'Usuario actualizado' : 'Usuario a\u00F1adido'); }
     });
   };
   if (oldEmail && oldEmail !== email) {
     supabaseClient.from('allowed_emails').delete().eq('app_id', APP_ID).eq('email', oldEmail).then(function(res) {
-      if (res.error) {
-        showToast('Error al actualizar');
-      } else {
-        doInsert();
-      }
+      if (res.error) showToast('Error al actualizar');
+      else doInsert();
     });
-  } else {
-    doInsert();
-  }
+  } else doInsert();
 }
 
 function removeUsuario(email) {
   showConfirm('\u00BF Eliminar a ' + email + '?', function() {
     supabaseClient.from('allowed_emails').delete().eq('app_id', APP_ID).eq('email', email).then(function(res) {
-      if (res.error) {
-        showToast('Error al eliminar');
-      } else {
-        renderUsuarios();
-        showToast('Usuario eliminado');
-      }
+      if (res.error) showToast('Error al eliminar');
+      else { renderUsuarios(); showToast('Usuario eliminado'); }
     });
   });
 }
 
 function logout() {
   supabaseUnsubscribe();
-  if (supabaseClient) {
-    supabaseClient.auth.signOut();
-  }
+  if (supabaseClient) supabaseClient.auth.signOut();
   currentUserEmail = null;
   appData = createEmptyData();
   showLogin();
+}
+
+function toggleChip(key, value) {
+  var prop = null;
+  if (key === 'categoria') prop = '_prendaCategorias';
+  else if (key === 'colorPrincipal') prop = '_prendaColorPrincipal';
+  else if (key === 'coloresSecundarios') prop = '_prendaColoresSec';
+  else if (key === 'estilos') prop = '_prendaEstilos';
+  else if (key === 'temporadas') prop = '_prendaTemporadas';
+  else prop = key;
+  if (['prefLikedColors', 'prefDislikedColors', 'prefLikedStyles', 'prefDislikedStyles'].indexOf(key) !== -1) {
+    var arr = appData.stylePreferences[key] || [];
+    var i = arr.indexOf(value);
+    if (i !== -1) arr.splice(i, 1); else arr.push(value);
+    appData.stylePreferences[key] = arr;
+    saveToSupabase().then(renderConfig);
+    return;
+  }
+  if (key === 'categoria' || key === 'coloresSecundarios' || key === 'estilos' || key === 'temporadas') {
+    var list = window[prop] || [];
+    if (key === 'categoria') {
+      window[prop] = list[0] === value ? [] : [value];
+    } else {
+      var idx = list.indexOf(value);
+      if (idx !== -1) list.splice(idx, 1); else list.push(value);
+      window[prop] = list;
+    }
+  } else {
+    window[prop] = window[prop] === value ? '' : value;
+    if (key === 'colorPrincipal' && value !== 'custom') document.getElementById('inputColorCustom').value = (Rules.COLORES.filter(function (c) { return c.id === value; })[0] || {}).hex || '#2ecc71';
+  }
+  renderPrendaChips();
+  if (key === 'categoria') updateCategorySuggestion();
+}
+
+function bindGlobalEvents() {
+  document.getElementById('btnGoogleLogin').addEventListener('click', handleGoogleLogin);
+
+  document.querySelectorAll('.nav-item').forEach(function(item) {
+    item.addEventListener('click', function() { switchView(this.dataset.view); });
+  });
+  document.getElementById('btnConfig').addEventListener('click', function() {
+    switchView(currentView === 'config' ? 'armario' : 'config');
+  });
+  document.getElementById('btnLogo').addEventListener('click', function() { switchView('armario'); });
+
+  document.querySelectorAll('[data-close]').forEach(function(el) {
+    el.addEventListener('click', function () {
+      var id = this.dataset.close;
+      if (id === 'modalConfirm') closeConfirm();
+      else closeModal(id);
+    });
+  });
+
+  document.getElementById('fileInputROP').addEventListener('change', function () {
+    if (this.files && this.files.length) handleFiles(this.files);
+    this.value = '';
+  });
+  document.getElementById('fileInputPrenda').addEventListener('change', function () {
+    if (this.files && this.files.length) storePrendaFiles(this.files);
+    this.value = '';
+  });
+  document.getElementById('btnAddPrendaFotos').addEventListener('click', function () {
+    document.getElementById('fileInputPrenda').click();
+  });
+  document.getElementById('prendaForm').addEventListener('submit', function (e) {
+    e.preventDefault(); submitPrendaForm();
+  });
+  document.getElementById('inputPrendaNombre').addEventListener('input', updateCategorySuggestion);
+  document.getElementById('inputColorCustom').addEventListener('input', function () {
+    window._prendaColorPrincipal = 'custom';
+    renderPrendaChips();
+  });
+  document.getElementById('prendaModalTitle').parentElement.addEventListener('click', function (e) {
+    var chip = e.target.closest('[data-chip]');
+    if (chip) toggleChip(chip.dataset.chip, chip.dataset.value);
+  });
+  document.getElementById('categorySuggestion').addEventListener('click', function (e) {
+    if (e.target.id === 'btnApplySuggestion') {
+      window._prendaCategorias = [this.dataset.suggestion];
+      renderPrendaChips();
+      updateCategorySuggestion();
+    }
+  });
+  document.getElementById('paletaSugerencias').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-paleta-id]');
+    if (!btn) return;
+    if (btn.dataset.paletaId) {
+      window._prendaColorPrincipal = btn.dataset.paletaId;
+      var c = Rules.COLORES.filter(function (x) { return x.id === btn.dataset.paletaId; })[0];
+      if (c) document.getElementById('inputColorCustom').value = c.hex;
+    } else {
+      window._prendaColorPrincipal = 'custom';
+      document.getElementById('inputColorCustom').value = btn.dataset.paletaHex;
+    }
+    renderPrendaChips();
+  });
+  document.getElementById('prendaFotosStrip').addEventListener('click', function (e) {
+    var del = e.target.closest('[data-del-foto]');
+    if (!del) return;
+    var idx = parseInt(del.dataset.delFoto, 10);
+    var removed = prendaModalState.images.splice(idx, 1)[0];
+    if (removed && prendaModalState.images.every(function (im) { return im.photo_ref !== removed.photo_ref; })) {
+      var used = allImages().some(function (x) { return x.image.photo_ref === removed.photo_ref; });
+      if (!used) PhotoStore.remove(removed.photo_ref);
+    }
+    renderPrendaFotosStrip();
+  });
+
+  document.getElementById('lookForm').addEventListener('submit', function (e) { e.preventDefault(); submitLookForm(); });
+  document.getElementById('lookPrendasSelector').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-pick-garment]');
+    if (!btn) return;
+    var id = btn.dataset.pickGarment;
+    var idx = lookModalState.selected.indexOf(id);
+    if (idx !== -1) lookModalState.selected.splice(idx, 1); else lookModalState.selected.push(id);
+    renderLookSelector();
+  });
+
+  document.getElementById('wishlistForm').addEventListener('submit', function (e) { e.preventDefault(); submitWishlistForm(); });
+  document.getElementById('tendenciaForm').addEventListener('submit', function (e) { e.preventDefault(); submitTendenciaForm(); });
+  document.getElementById('usuarioForm').addEventListener('submit', function (e) { e.preventDefault(); saveUsuario(); });
+
+  document.getElementById('btnConfirmOk').addEventListener('click', function () {
+    if (confirmCallback) confirmCallback();
+    closeConfirm();
+  });
+  document.getElementById('btnConfirmCancel').addEventListener('click', closeConfirm);
+
+  document.getElementById('usuariosList').addEventListener('click', function(e) {
+    if (e.target.closest('.btn-delete')) removeUsuario(e.target.closest('.btn-delete').dataset.email);
+    else if (e.target.closest('.btn-edit')) openUsuarioModal(e.target.closest('.btn-edit').dataset.email);
+  });
+
+  document.getElementById('mainContent').addEventListener('click', function (e) {
+    var t = e.target;
+    var btn;
+    if ((btn = t.closest('#btnLogout'))) { logout(); return; }
+    if ((btn = t.closest('#btnNewLook'))) { openLookModal(null); return; }
+    if ((btn = t.closest('[data-edit-look]'))) { openLookModal(btn.dataset.editLook); return; }
+    if ((btn = t.closest('[data-del-look]'))) { deleteLook(btn.dataset.delLook); return; }
+    if ((btn = t.closest('[data-fav-look]'))) {
+      var o = findOutfit(btn.dataset.favLook);
+      if (o) { o.favorito = !o.favorito; saveToSupabase().then(renderCurrentView); }
+      return;
+    }
+    if ((btn = t.closest('[data-feedback]'))) { setFeedback(btn.dataset.feedback, btn.dataset.valoracion); return; }
+    if ((btn = t.closest('#btnQuickOutfit'))) { generateProposals(3); return; }
+    if ((btn = t.closest('#btnWeather'))) { fetchWeather(); return; }
+    if ((btn = t.closest('[data-save-proposal]'))) {
+      var p = ui.estilistaResultados[parseInt(btn.dataset.saveProposal, 10)];
+      if (p) openLookModal(null, p.items);
+      return;
+    }
+    if ((btn = t.closest('[data-insp-tab]'))) { ui.inspiracionTab = btn.dataset.inspTab; renderInspiracion(); return; }
+    if ((btn = t.closest('[data-dismiss-finding]'))) {
+      appData.diagnosisDismissed.push(btn.dataset.dismissFinding);
+      saveToSupabase().then(renderInspiracion);
+      return;
+    }
+    if ((btn = t.closest('#btnNewWish'))) { openWishlistModal(null); return; }
+    if ((btn = t.closest('[data-add-gap]'))) {
+      var diag = Rules.buildDiagnosis(appData);
+      var rec = Rules.buildGaps(appData, diag).recommendations[parseInt(btn.dataset.addGap, 10)];
+      if (rec) openWishlistModal(null, rec);
+      return;
+    }
+    if ((btn = t.closest('[data-edit-wish]'))) { openWishlistModal(btn.dataset.editWish); return; }
+    if ((btn = t.closest('[data-del-wish]'))) {
+      var wid = btn.dataset.delWish;
+      showConfirm('\u00BF Eliminar esta recomendaci\u00F3n?', function () {
+        appData.wishlist = appData.wishlist.filter(function (w) { return w.id !== wid; });
+        saveToSupabase().then(renderInspiracion);
+      });
+      return;
+    }
+    if ((btn = t.closest('#btnNewTendencia'))) { openTendenciaModal(null); return; }
+    if ((btn = t.closest('[data-edit-tend]'))) { openTendenciaModal(btn.dataset.editTend); return; }
+    if ((btn = t.closest('[data-del-tend]'))) {
+      var tid = btn.dataset.delTend;
+      showConfirm('\u00BF Eliminar esta referencia?', function () {
+        appData.tendencias = appData.tendencias.filter(function (x) { return x.id !== tid; });
+        saveToSupabase().then(renderInspiracion);
+      });
+      return;
+    }
+    if ((btn = t.closest('#btnPrevMonth'))) { ui.agendaMes = shiftMonth(ui.agendaMes, -1); renderAgenda(); return; }
+    if ((btn = t.closest('#btnNextMonth'))) { ui.agendaMes = shiftMonth(ui.agendaMes, 1); renderAgenda(); return; }
+    if ((btn = t.closest('#btnNewAgenda'))) { openAgendaModal(); return; }
+    if ((btn = t.closest('[data-del-agenda]'))) {
+      var cid = btn.dataset.delAgenda;
+      showConfirm('\u00BF Eliminar este registro de la agenda?', function () {
+        appData.outfitCalendar = appData.outfitCalendar.filter(function (x) { return x.id !== cid; });
+        saveToSupabase().then(renderAgenda);
+      });
+      return;
+    }
+  });
+
+  document.getElementById('mainContent').addEventListener('change', function (e) {
+    var el = e.target;
+    if (el.id === 'lookFiltro') { ui.lookFiltro = el.value; renderLooks(); }
+    else if (el.id === 'estOcasion') { ui.estilistaOcasion = el.value; ui.estilistaResultados = null; renderEstilista(); }
+    else if (el.id === 'estEstilo') { ui.estilistaEstilo = el.value; ui.estilistaResultados = null; renderEstilista(); }
+    else if (el.id === 'estTemporada') { ui.estilistaTemporada = el.value; ui.estilistaResultados = null; renderEstilista(); }
+    else if (el.id === 'estTemp') { ui.estilistaTemp = el.value; ui.estilistaResultados = null; renderEstilista(); }
+  });
+
+  document.getElementById('configContent').addEventListener('click', function (e) {
+    var chip = e.target.closest('[data-chip]');
+    if (chip) toggleChip(chip.dataset.chip, chip.dataset.value);
+  });
 }
 
 if ('serviceWorker' in navigator) {
@@ -720,6 +1779,8 @@ if ('serviceWorker' in navigator) {
 
 function init() {
   initSupabase();
+  populatePrendaSelects();
+  bindGlobalEvents();
 
   checkSession().then(function(email) {
     if (email) {
@@ -731,50 +1792,9 @@ function init() {
         supabaseSubscribe();
         hideLogin();
         switchView('armario');
-
-        document.getElementById('fileInputROP').addEventListener('change', function () {
-          if (this.files && this.files.length) handleFiles(this.files);
-          this.value = '';
-        });
-
-        document.querySelectorAll('.nav-item').forEach(function(item) {
-          item.addEventListener('click', function() {
-            switchView(this.dataset.view);
-          });
-        });
-
-        document.getElementById('btnConfig').addEventListener('click', function() {
-          switchView(currentView === 'config' ? 'armario' : 'config');
-        });
-
-        document.getElementById('btnLogo').addEventListener('click', function() {
-          switchView('armario');
-        });
-
-        document.getElementById('modalUsuarioClose').addEventListener('click', closeUsuarioModal);
-        document.getElementById('modalUsuarioOverlay').addEventListener('click', closeUsuarioModal);
-        document.getElementById('usuariosList').addEventListener('click', function(e) {
-          if (e.target.closest('.btn-delete')) {
-            removeUsuario(e.target.closest('.btn-delete').dataset.email);
-          } else if (e.target.closest('.btn-edit')) {
-            openUsuarioModal(e.target.closest('.btn-edit').dataset.email);
-          }
-        });
-        document.getElementById('usuarioForm').addEventListener('submit', function(e) {
-          e.preventDefault();
-          saveUsuario();
-        });
-
-        document.getElementById('btnConfirmOk').addEventListener('click', function() {
-          if (confirmCallback) confirmCallback();
-          closeConfirm();
-        });
-        document.getElementById('btnConfirmCancel').addEventListener('click', closeConfirm);
-        document.getElementById('modalConfirmOverlay').addEventListener('click', closeConfirm);
       });
     } else {
       showLogin();
-      document.getElementById('btnGoogleLogin').addEventListener('click', handleGoogleLogin);
     }
   });
 }
