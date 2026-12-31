@@ -29,6 +29,7 @@ var ui = {
   inspiracionTab: 'diagnostico',
   agendaMes: new Date().toISOString().slice(0, 7),
   estilistaOcasion: 'diario', estilistaEstilo: '', estilistaTemporada: '', estilistaTemp: '',
+  estilistaFormalidad: '', estilistaModo: '', estilistaBase: '',
   estilistaResultados: null, estilistaMensaje: '', weatherStatus: '', weatherCiudad: '',
   lookFiltro: 'todos', lookSearch: ''
 };
@@ -46,7 +47,7 @@ function createEmptyData() {
     version: DATA_VERSION,
     garments: [],
     outfits: [],
-    stylePreferences: { likedColors: [], dislikedColors: [], likedStyles: [], dislikedStyles: [] },
+    stylePreferences: { likedColors: [], dislikedColors: [], likedStyles: [], dislikedStyles: [], profileText: '', inspirationImages: [] },
     outfitFeedback: [],
     outfitCalendar: [],
     tendencias: [],
@@ -72,7 +73,9 @@ function normalizeData(raw) {
       likedColors: Array.isArray(raw.stylePreferences.likedColors) ? raw.stylePreferences.likedColors : [],
       dislikedColors: Array.isArray(raw.stylePreferences.dislikedColors) ? raw.stylePreferences.dislikedColors : [],
       likedStyles: Array.isArray(raw.stylePreferences.likedStyles) ? raw.stylePreferences.likedStyles : [],
-      dislikedStyles: Array.isArray(raw.stylePreferences.dislikedStyles) ? raw.stylePreferences.dislikedStyles : []
+      dislikedStyles: Array.isArray(raw.stylePreferences.dislikedStyles) ? raw.stylePreferences.dislikedStyles : [],
+      profileText: typeof raw.stylePreferences.profileText === 'string' ? raw.stylePreferences.profileText : '',
+      inspirationImages: Array.isArray(raw.stylePreferences.inspirationImages) ? raw.stylePreferences.inspirationImages : []
     };
   }
   if (raw.photoSyncStatus && typeof raw.photoSyncStatus === 'object') {
@@ -1139,6 +1142,16 @@ function deleteLook(id) {
 
 function renderEstilista() {
   var canGenerate = appData.garments.length >= 3;
+  if (ui.estilistaBase && !findGarment(ui.estilistaBase)) ui.estilistaBase = '';
+  var baseOptions = '<option value="">Prenda protagonista (opcional)</option>';
+  Rules.CATEGORIAS.forEach(function (cat) {
+    if (cat.id === 'otro') return;
+    var items = appData.garments.filter(function (g) { return g.categoria === cat.id; });
+    if (!items.length) return;
+    baseOptions += '<optgroup label="' + escapeHtml(cat.nombre) + '">' + items.map(function (g) {
+      return '<option value="' + escapeHtml(g.id) + '"' + (ui.estilistaBase === g.id ? ' selected' : '') + '>' + escapeHtml(g.nombre) + '</option>';
+    }).join('') + '</optgroup>';
+  });
   var html = '<div class="import-card"><div class="import-card-top">' +
     '<div><div class="import-title">Mi estilista</div><div class="import-sub">Motor determinista local: sin IA, sin env\u00EDo de fotos</div></div>' +
     '<button class="btn btn-primary" id="btnQuickOutfit"' + (canGenerate ? '' : ' disabled') + '>No s\u00E9 qu\u00E9 ponerme</button></div>' +
@@ -1154,7 +1167,20 @@ function renderEstilista() {
       }).join('') + '</select>' +
       '<input type="number" id="estTemp" class="filter-input" style="max-width:110px" placeholder="Temp \u00B0C" value="' + escapeHtml(ui.estilistaTemp) + '">' +
     '</div>' +
-    '<div class="weather-bar"><span id="weatherStatus">' + escapeHtml(ui.weatherStatus || 'Temperatura opcional: introd\u00F3cela o usa tu ubicaci\u00F3n') + '</span>' +
+    '<div class="filter-row">' +
+      '<select id="estFormalidad" class="form-select"><option value="">Formalidad: cualquiera</option>' +
+        [['baja', 'Formalidad baja (relajada)'], ['media', 'Formalidad media'], ['alta', 'Formalidad alta']].map(function (f) {
+          return '<option value="' + f[0] + '"' + (ui.estilistaFormalidad === f[0] ? ' selected' : '') + '>' + f[1] + '</option>';
+        }).join('') +
+      '</select>' +
+      '<select id="estModo" class="form-select"><option value="">Sin preferencia especial</option>' +
+        [['favoritas', 'Priorizar favoritas'], ['poco_usadas', 'Aprovechar poco usadas'], ['sorpresa', 'Sorpr\u00E9ndeme']].map(function (m) {
+          return '<option value="' + m[0] + '"' + (ui.estilistaModo === m[0] ? ' selected' : '') + '>' + escapeHtml(m[1]) + '</option>';
+        }).join('') +
+      '</select>' +
+      '<select id="estBase" class="form-select">' + baseOptions + '</select>' +
+    '</div>' +
+    '<div class="weather-bar"><span id="weatherStatus">' + escapeHtml(ui.weatherStatus || 'Temperatura opcional: introd\u00FAcela o usa tu ubicaci\u00F3n') + '</span>' +
       '<button class="btn btn-secondary btn-sm" id="btnWeather">Usar mi ubicaci\u00F3n</button></div>' +
   '</div>';
 
@@ -1166,7 +1192,8 @@ function renderEstilista() {
   }
 
   if (ui.estilistaResultados && ui.estilistaResultados.length) {
-    html += '<h2 class="section-title">Propuestas del motor</h2><div class="looks-grid">';
+    html += '<div class="section-head-row"><h2 class="section-title">Propuestas del motor</h2>' +
+      '<button class="btn btn-secondary btn-sm" id="btnMoreOutfits">M\u00E1s alternativas</button></div><div class="looks-grid">';
     for (var i = 0; i < ui.estilistaResultados.length; i++) {
       var prop = ui.estilistaResultados[i];
       var items = prop.items.map(findGarment).filter(Boolean);
@@ -1192,7 +1219,7 @@ function renderEstilista() {
   fillThumbs(view);
 }
 
-function currentEstilistaOptions() {
+function currentEstilistaOptions(excludeKeys) {
   var temp = ui.estilistaTemp === '' ? null : Number(ui.estilistaTemp);
   var tempVal = temp != null && !isNaN(temp) ? temp : null;
   var temporada = ui.estilistaTemporada || (tempVal != null ? Rules.weatherSeason(tempVal) : '');
@@ -1200,17 +1227,28 @@ function currentEstilistaOptions() {
     ocasion: ui.estilistaOcasion,
     estilo: ui.estilistaEstilo,
     temporada: temporada,
-    temp: tempVal
+    temp: tempVal,
+    formalidad: ui.estilistaFormalidad || '',
+    mode: ui.estilistaModo || '',
+    baseGarmentId: ui.estilistaBase || '',
+    excludeKeys: excludeKeys || []
   };
 }
 
-function generateProposals(count) {
-  var res = Rules.generateOutfits(appData, currentEstilistaOptions(), count || 3);
+function generateProposals(count, append) {
+  var exclude = [];
+  if (append && ui.estilistaResultados) {
+    exclude = ui.estilistaResultados.map(function (p) { return p.items.slice().sort().join('|'); });
+  }
+  var res = Rules.generateOutfits(appData, currentEstilistaOptions(exclude), count || 3);
   if (res.insufficient) {
-    ui.estilistaResultados = null;
-    ui.estilistaMensaje = res.message;
+    if (append) showToast(res.message);
+    else { ui.estilistaResultados = null; ui.estilistaMensaje = res.message; }
+  } else if (!res.outfits.length) {
+    if (append) showToast('No hay m\u00E1s alternativas con esos criterios');
+    else { ui.estilistaResultados = null; ui.estilistaMensaje = 'No se han encontrado combinaciones con esos criterios.'; }
   } else {
-    ui.estilistaResultados = res.outfits;
+    ui.estilistaResultados = append ? (ui.estilistaResultados || []).concat(res.outfits) : res.outfits;
     ui.estilistaMensaje = '';
   }
   renderEstilista();
@@ -1250,9 +1288,24 @@ function fetchWeather() {
 function renderStyleProfile() {
   var prefs = appData.stylePreferences;
   var stats = Rules.computeFeedbackStats(appData);
+  var insp = Array.isArray(prefs.inspirationImages) ? prefs.inspirationImages : [];
+  var inspHtml = insp.map(function (im, i) {
+    return '<div class="prenda-foto-item"><img data-ref="' + escapeHtml(im.photo_ref) + '" data-size="thumb" alt="Inspiraci\u00F3n">' +
+      '<button type="button" class="prenda-foto-del" data-del-profile-foto="' + i + '">\u00D7</button></div>';
+  }).join('');
   var html = '<h2 class="section-title">Perfil de estilo (preferencias)</h2>' +
     '<div class="config-card">' +
       '<div class="config-row"><span class="config-label">Valoraciones registradas</span><span class="config-value">' + stats.count + '</span></div>' +
+    '</div>' +
+    '<div class="profile-group"><div class="profile-label">Descripci\u00F3n de mi estilo</div>' +
+      '<textarea id="inputStyleProfileText" class="profile-textarea" rows="3" placeholder="Describe tu estilo, proporciones que te favorecen, prendas que evitas...">' + escapeHtml(prefs.profileText || '') + '</textarea>' +
+      '<button type="button" class="btn btn-primary btn-sm" id="btnSaveProfile">Guardar perfil</button>' +
+    '</div>' +
+    '<div class="profile-group"><div class="profile-label">Fotos de inspiraci\u00F3n</div>' +
+      '<div id="profileInspStrip" class="prenda-fotos-strip">' + inspHtml + '</div>' +
+      '<button type="button" class="btn btn-secondary btn-sm" id="btnAddProfileInsp">+ A\u00F1adir fotos</button>' +
+      '<input type="file" id="fileInputProfileInsp" accept="image/*" multiple class="hidden">' +
+      '<p class="profile-note">Se guardan solo en este dispositivo, igual que las fotos de tus prendas.</p>' +
     '</div>' +
     '<div class="profile-group"><div class="profile-label">Colores que te gustan</div><div class="chip-grid" id="prefLikedColors">' +
       Rules.COLORES.map(function (c) { return chipHtml('prefLikedColors', c.id, '<span class="chip-dot" style="background:' + c.hex + '"></span>' + c.nombre, (prefs.likedColors || []).indexOf(c.id) !== -1); }).join('') +
@@ -1545,6 +1598,36 @@ function openAgendaModal() {
   });
 }
 
+function storeProfileInspirationFiles(fileList) {
+  var files = Array.prototype.slice.call(fileList || []).filter(function (f) {
+    return f && f.type && f.type.indexOf('image/') === 0;
+  });
+  if (!files.length) return Promise.resolve();
+  if (!Array.isArray(appData.stylePreferences.inspirationImages)) appData.stylePreferences.inspirationImages = [];
+  var target = appData.stylePreferences.inspirationImages;
+  var added = 0;
+  return PhotoStore.init().then(function () {
+    return files.reduce(function (chain, file) {
+      return chain.then(function () {
+        return PhotoHash.sha256(file).then(function (ref) {
+          for (var i = 0; i < target.length; i++) if (target[i].photo_ref === ref) return;
+          return PhotoHash.analyze(file).then(function (info) {
+            return PhotoStore.put(ref, 'thumb', info.thumb)
+              .then(function () { return PhotoStore.put(ref, 'full', info.full); })
+              .then(function () {
+                target.push({ photo_ref: ref, phash: info.phash, palette: info.palette, width: info.width, height: info.height });
+                added++;
+              });
+          });
+        });
+      });
+    }, Promise.resolve());
+  }).then(function () {
+    if (added) showToast('Inspiraci\u00F3n a\u00F1adida');
+    return saveToSupabase().then(renderConfig);
+  });
+}
+
 function renderConfig() {
   var updated = lastSavedAt ? lastSavedAt.toLocaleString('es-ES') : 'Sin sincronizar';
   var html = '<div class="config-card">' +
@@ -1559,6 +1642,7 @@ function renderConfig() {
     renderStyleProfile() +
     '<button class="btn btn-secondary btn-logout" id="btnLogout">Cerrar sesi\u00F3n</button>';
   document.getElementById('configContent').innerHTML = html;
+  fillThumbs(document.getElementById('configContent'));
 
   var isAdmin = currentUserEmail === ADMIN_EMAIL;
   document.getElementById('usuariosSection').classList.toggle('hidden', !isAdmin);
@@ -1825,7 +1909,8 @@ function bindGlobalEvents() {
       return;
     }
     if ((btn = t.closest('[data-feedback]'))) { setFeedback(btn.dataset.feedback, btn.dataset.valoracion); return; }
-    if ((btn = t.closest('#btnQuickOutfit'))) { generateProposals(3); return; }
+    if ((btn = t.closest('#btnQuickOutfit'))) { generateProposals(3, false); return; }
+    if ((btn = t.closest('#btnMoreOutfits'))) { generateProposals(3, true); return; }
     if ((btn = t.closest('#btnWeather'))) { fetchWeather(); return; }
     if ((btn = t.closest('[data-save-proposal]'))) {
       var p = ui.estilistaResultados[parseInt(btn.dataset.saveProposal, 10)];
@@ -1895,11 +1980,51 @@ function bindGlobalEvents() {
     else if (el.id === 'estEstilo') { ui.estilistaEstilo = el.value; ui.estilistaResultados = null; renderEstilista(); }
     else if (el.id === 'estTemporada') { ui.estilistaTemporada = el.value; ui.estilistaResultados = null; renderEstilista(); }
     else if (el.id === 'estTemp') { ui.estilistaTemp = el.value; ui.estilistaResultados = null; renderEstilista(); }
+    else if (el.id === 'estFormalidad') { ui.estilistaFormalidad = el.value; ui.estilistaResultados = null; renderEstilista(); }
+    else if (el.id === 'estModo') { ui.estilistaModo = el.value; ui.estilistaResultados = null; renderEstilista(); }
+    else if (el.id === 'estBase') { ui.estilistaBase = el.value; ui.estilistaResultados = null; renderEstilista(); }
   });
 
   document.getElementById('configContent').addEventListener('click', function (e) {
     var chip = e.target.closest('[data-chip]');
-    if (chip) toggleChip(chip.dataset.chip, chip.dataset.value);
+    if (chip) { toggleChip(chip.dataset.chip, chip.dataset.value); return; }
+    var delProf = e.target.closest('[data-del-profile-foto]');
+    if (delProf) {
+      var idx = parseInt(delProf.dataset.delProfileFoto, 10);
+      var insp = appData.stylePreferences.inspirationImages || [];
+      var removed = insp.splice(idx, 1)[0];
+      if (removed) {
+        var used = allImages().some(function (x) { return x.image.photo_ref === removed.photo_ref; }) ||
+          appData.outfits.some(function (o) { return (o.images || []).some(function (im) { return im.photo_ref === removed.photo_ref; }); }) ||
+          insp.some(function (im) { return im.photo_ref === removed.photo_ref; });
+        if (!used) PhotoStore.remove(removed.photo_ref);
+      }
+      saveToSupabase().then(renderConfig);
+      return;
+    }
+    if (e.target.closest('#btnSaveProfile')) {
+      appData.stylePreferences.profileText = document.getElementById('inputStyleProfileText').value.trim();
+      saveToSupabase().then(function () { showToast('Perfil guardado'); });
+      return;
+    }
+    if (e.target.closest('#btnAddProfileInsp')) {
+      var input = document.getElementById('fileInputProfileInsp');
+      if (input) input.click();
+      return;
+    }
+  });
+
+  document.getElementById('configContent').addEventListener('input', function (e) {
+    if (e.target.id === 'inputStyleProfileText') {
+      appData.stylePreferences.profileText = e.target.value;
+    }
+  });
+
+  document.getElementById('configContent').addEventListener('change', function (e) {
+    if (e.target.id === 'fileInputProfileInsp' && e.target.files && e.target.files.length) {
+      storeProfileInspirationFiles(e.target.files);
+      e.target.value = '';
+    }
   });
 }
 

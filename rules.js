@@ -34,7 +34,23 @@ var Rules = (function () {
   var OCASIONES = ['diario', 'trabajo', 'formal', 'fin de semana', 'deporte', 'fiesta', 'viaje'];
   var PRIORIDADES = ['imprescindible', 'muy recomendable', 'interesante', 'tendencia'];
   var ESTADOS_WISH = ['pendiente', 'adquirida', 'descartada'];
+  var FORMALIDADES = ['baja', 'media', 'alta'];
+  var MODOS_ESTILISTA = ['favoritas', 'poco_usadas', 'sorpresa'];
   var FEEDBACK_VALUES = { me_encanta: 2, me_gusta: 1, no_me_convence: -1 };
+  var OCASION_ESTILOS = {
+    'diario': ['casual', 'minimalista', 'urbano', 'smart casual'],
+    'trabajo': ['formal', 'cl\u00E1sico', 'smart casual', 'minimalista'],
+    'formal': ['formal', 'cl\u00E1sico'],
+    'fin de semana': ['casual', 'bohemio', 'urbano', 'deportivo'],
+    'deporte': ['deportivo', 'casual'],
+    'fiesta': ['urbano', 'bohemio', 'formal', 'cl\u00E1sico'],
+    'viaje': ['casual', 'deportivo', 'minimalista', 'urbano']
+  };
+  var FORMALIDAD_ESTILOS = {
+    'baja': { 'casual': 1.2, 'deportivo': 1.2, 'urbano': 0.8, 'bohemio': 0.8, 'minimalista': 0.3, 'smart casual': 0, 'formal': -1.2, 'cl\u00E1sico': -0.6 },
+    'media': { 'smart casual': 1.2, 'minimalista': 0.8, 'casual': 0.6, 'cl\u00E1sico': 0.8, 'formal': 0.5, 'urbano': 0.2, 'bohemio': 0.2, 'deportivo': -0.8 },
+    'alta': { 'formal': 1.4, 'cl\u00E1sico': 1.2, 'smart casual': 0.9, 'minimalista': 0.5, 'urbano': -0.3, 'casual': -0.8, 'bohemio': -0.4, 'deportivo': -1.4 }
+  };
 
   function hexToRgb(hex) {
     if (!hex || typeof hex !== 'string') return null;
@@ -263,12 +279,53 @@ var Rules = (function () {
     }
 
     if (options.ocasion) {
-      var occasionHits = 0;
-      for (var o = 0; o < items.length; o++) {
-        var styles = items[o].estilos || [];
-        if (styles.indexOf(options.ocasion) !== -1 || styles.indexOf('smart casual') !== -1) occasionHits++;
+      var occStyles = OCASION_ESTILOS[options.ocasion];
+      if (occStyles) {
+        var occasionHits = 0;
+        for (var o = 0; o < items.length; o++) {
+          var styles = items[o].estilos || [];
+          for (var oi = 0; oi < styles.length; oi++) {
+            if (occStyles.indexOf(styles[oi]) !== -1) { occasionHits++; break; }
+          }
+        }
+        if (occasionHits > 0) {
+          score += 0.6 + 1.4 * (occasionHits / items.length);
+          reasons.push('Coherente con ' + options.ocasion);
+        }
       }
-      if (occasionHits > 0) { score += 1.5; reasons.push('Coherente con ' + options.ocasion); }
+    }
+
+    if (options.formalidad) {
+      var fMap = FORMALIDAD_ESTILOS[options.formalidad];
+      if (fMap) {
+        var fScore = 0, fCount = 0;
+        for (var fi = 0; fi < items.length; fi++) {
+          var fStyles = items[fi].estilos || [];
+          if (!fStyles.length) continue;
+          var bestF = 0;
+          for (var fj = 0; fj < fStyles.length; fj++) {
+            var valF = fMap[fStyles[fj]];
+            if (valF != null && (bestF === 0 || Math.abs(valF) > Math.abs(bestF))) bestF = valF;
+          }
+          fScore += bestF;
+          fCount++;
+        }
+        if (fCount) {
+          var fAvg = fScore / fCount;
+          score += fAvg * 1.5;
+          if (fAvg > 0.4) reasons.push('Adecuado a formalidad ' + options.formalidad);
+        }
+      }
+    }
+
+    if (options.mode === 'favoritas') {
+      var favCount = 0;
+      for (var fv = 0; fv < items.length; fv++) if (items[fv].favorito) favCount++;
+      if (favCount) { score += favCount * 0.9; reasons.push('Incluye prendas favoritas'); }
+    } else if (options.mode === 'poco_usadas') {
+      var unusedCount = 0;
+      for (var pu = 0; pu < items.length; pu++) if (!usage[items[pu].id]) unusedCount++;
+      if (unusedCount) { score += unusedCount * 0.7; reasons.push('Aprovecha prendas poco usadas'); }
     }
 
     if (needsCoat(options.temp) && !bySlot.abrigo) score -= 1.5;
@@ -331,17 +388,33 @@ var Rules = (function () {
     var dresses = pickPool(garments, 'vestido');
     var coats = pickPool(garments, 'abrigo');
     var accessories = pickPool(garments, 'accesorio');
-    if (shoes.length === 0 || ((tops.length === 0 || bottoms.length === 0) && dresses.length === 0)) {
-      return {
-        insufficient: true,
-        message: 'Necesitas al menos calzado y (superior + inferior) o un vestido con categor\u00EDa asignada.',
-        outfits: []
-      };
-    }
     var stats = computeFeedbackStats(state);
     var usage = buildUsage(state);
     var combos = [];
     var maxCombos = 600;
+
+    var baseGarment = null;
+    if (options && options.baseGarmentId) {
+      for (var bg = 0; bg < garments.length; bg++) {
+        if (garments[bg].id === options.baseGarmentId) { baseGarment = garments[bg]; break; }
+      }
+      if (baseGarment) {
+        var bcat = baseGarment.categoria;
+        if (bcat === 'superior') tops = [baseGarment];
+        else if (bcat === 'inferior') bottoms = [baseGarment];
+        else if (bcat === 'vestido') dresses = [baseGarment];
+        else if (bcat === 'calzado') shoes = [baseGarment];
+        else if (bcat === 'abrigo') coats = [baseGarment];
+        else if (bcat === 'accesorio') accessories = [baseGarment];
+      }
+    }
+    if (shoes.length === 0 || ((tops.length === 0 || bottoms.length === 0) && dresses.length === 0)) {
+      return {
+        insufficient: true,
+        message: baseGarment ? 'No hay suficientes prendas compatibles para combinar con ' + baseGarment.nombre + '.' : 'Necesitas al menos calzado y (superior + inferior) o un vestido con categor\u00EDa asignada.',
+        outfits: []
+      };
+    }
 
     function addCombo(baseItems) {
       var bySlot = {};
@@ -370,23 +443,39 @@ var Rules = (function () {
         for (var sh = 0; sh < shoes.length; sh++) addCombo([tops[t], bottoms[b], shoes[sh]]);
       }
     }
+    var surprise = options && options.mode === 'sorpresa';
+    for (var ci = 0; ci < combos.length; ci++) {
+      combos[ci]._sort = combos[ci].score + (surprise ? Math.random() * 3.5 : Math.random() * 0.2);
+    }
     if (combos.length > maxCombos) {
-      combos.sort(function (a, b) { return b.score - a.score; });
+      combos.sort(function (a, b) { return b._sort - a._sort; });
       combos = combos.slice(0, maxCombos);
     }
-    combos.sort(function (a, b) { return b.score - a.score || Math.random() - 0.5; });
+    combos.sort(function (a, b) { return b._sort - a._sort; });
+    var exclude = {};
+    if (options && Array.isArray(options.excludeKeys)) {
+      for (var ex = 0; ex < options.excludeKeys.length; ex++) exclude[options.excludeKeys[ex]] = true;
+    }
     var seen = {};
     var out = [];
     for (var k = 0; k < combos.length && out.length < count; k++) {
       if (combos[k].score < -100) continue;
+      if (baseGarment) {
+        var hasBase = false;
+        for (var bi = 0; bi < combos[k].items.length; bi++) if (combos[k].items[bi].id === baseGarment.id) { hasBase = true; break; }
+        if (!hasBase) continue;
+      }
       var key = combos[k].items.map(function (g) { return g.id; }).sort().join('|');
-      if (seen[key]) continue;
+      if (seen[key] || exclude[key]) continue;
       seen[key] = true;
       out.push({
         items: combos[k].items.map(function (g) { return g.id; }),
         score: combos[k].score,
         reasons: combos[k].reasons
       });
+    }
+    if (!out.length && baseGarment) {
+      return { insufficient: true, message: 'No se han encontrado combinaciones completas con ' + baseGarment.nombre + '. Prueba a anadir prendas de otras categorias.', outfits: [] };
     }
     return { insufficient: false, outfits: out };
   }
@@ -566,6 +655,7 @@ var Rules = (function () {
     COLORES: COLORES, CATEGORIAS: CATEGORIAS, ESTAMPADOS: ESTAMPADOS, TEJIDOS: TEJIDOS,
     CORTES: CORTES, VOLUMENES: VOLUMENES, ESTILOS: ESTILOS, TEMPORADAS: TEMPORADAS,
     OCASIONES: OCASIONES, PRIORIDADES: PRIORIDADES, ESTADOS_WISH: ESTADOS_WISH,
+    FORMALIDADES: FORMALIDADES, MODOS_ESTILISTA: MODOS_ESTILISTA,
     FEEDBACK_VALUES: FEEDBACK_VALUES,
     hexToRgb: hexToRgb, rgbToHsl: rgbToHsl, classifyColor: classifyColor, colorRgb: colorRgb,
     isNeutral: isNeutral, seasonMatch: seasonMatch, weatherSeason: weatherSeason,
