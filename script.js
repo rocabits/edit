@@ -25,16 +25,16 @@ var importProgress = '';
 var garmentThumbUrls = {};
 
 var ui = {
-  search: '', filterCategoria: '', filterColor: '', filterTemporada: '', filterFavorito: false, sort: 'recientes',
+  search: '', filterCategoria: '', filterSubcategoria: '', filterColor: '', filterTemporada: '', filterEstilo: '', filterTejido: '', filterMarca: '', filterFavorito: false, sort: 'recientes',
   inspiracionTab: 'diagnostico',
   agendaMes: new Date().toISOString().slice(0, 7),
   estilistaOcasion: 'diario', estilistaEstilo: '', estilistaTemporada: '', estilistaTemp: '',
   estilistaResultados: null, estilistaMensaje: '', weatherStatus: '', weatherCiudad: '',
-  lookFiltro: 'todos'
+  lookFiltro: 'todos', lookSearch: ''
 };
 
 var prendaModalState = { id: null, images: [], pendingFiles: [] };
-var lookModalState = { id: null, selected: [] };
+var lookModalState = { id: null, selected: [], images: [] };
 var wishlistEditId = null;
 var wishlistPreset = null;
 var tendenciaEditId = null;
@@ -520,13 +520,36 @@ function renderArmario() {
             return '<option value="' + escapeHtml(t) + '"' + (ui.filterTemporada === t ? ' selected' : '') + '>' + escapeHtml(t) + '</option>';
           }).join('') +
         '</select>' +
+        '<select id="filterEstilo" class="form-select"><option value="">Todos los estilos</option>' +
+          Rules.ESTILOS.map(function (t) {
+            return '<option value="' + escapeHtml(t) + '"' + (ui.filterEstilo === t ? ' selected' : '') + '>' + escapeHtml(t) + '</option>';
+          }).join('') +
+        '</select>' +
+        '<select id="filterTejido" class="form-select"><option value="">Todos los tejidos</option>' +
+          Rules.TEJIDOS.map(function (t) {
+            return '<option value="' + escapeHtml(t) + '"' + (ui.filterTejido === t ? ' selected' : '') + '>' + escapeHtml(t) + '</option>';
+          }).join('') +
+        '</select>' +
+        '<select id="filterSubcategoria" class="form-select"><option value="">Todas las subcategor\u00EDas</option>' +
+          uniqueValues(appData.garments, 'subcategoria').map(function (t) {
+            return '<option value="' + escapeHtml(t) + '"' + (ui.filterSubcategoria === t ? ' selected' : '') + '>' + escapeHtml(t) + '</option>';
+          }).join('') +
+        '</select>' +
+        '<select id="filterMarca" class="form-select"><option value="">Todas las marcas</option>' +
+          uniqueValues(appData.garments, 'marca').map(function (t) {
+            return '<option value="' + escapeHtml(t) + '"' + (ui.filterMarca === t ? ' selected' : '') + '>' + escapeHtml(t) + '</option>';
+          }).join('') +
+        '</select>' +
+      '</div>' +
+      '<div class="filter-row">' +
         '<select id="armarioSort" class="form-select">' +
           [['recientes', 'M\u00E1s recientes'], ['nombre', 'Por nombre'], ['categoria', 'Por categor\u00EDa'], ['favoritos', 'Favoritos primero']].map(function (o) {
             return '<option value="' + o[0] + '"' + (ui.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
           }).join('') +
         '</select>' +
-        '<button class="btn btn-secondary btn-sm" id="btnAddManualGarment">+ Prenda manual</button>' +
+        '<button class="btn btn-primary btn-sm" id="btnAddManualGarment">+ Prenda manual</button>' +
         '<button class="btn btn-secondary btn-sm' + (ui.filterFavorito ? ' active' : '') + '" id="btnFilterFav">\u2605 Favoritas</button>' +
+        (hasActiveFilters() ? '<button class="btn btn-secondary btn-sm" id="btnClearFilters">Limpiar filtros</button>' : '') +
       '</div>' +
     '</div>';
 
@@ -577,12 +600,31 @@ function renderArmario() {
   bindArmarioEvents();
 }
 
+function uniqueValues(arr, field) {
+  var seen = {}, out = [];
+  for (var i = 0; i < arr.length; i++) {
+    var v = (arr[i][field] || '').trim();
+    if (v && !seen[v]) { seen[v] = true; out.push(v); }
+  }
+  out.sort(function (a, b) { return a.localeCompare(b); });
+  return out;
+}
+
+function hasActiveFilters() {
+  return !!(ui.search || ui.filterCategoria || ui.filterSubcategoria || ui.filterColor || ui.filterTemporada ||
+    ui.filterEstilo || ui.filterTejido || ui.filterMarca || ui.filterFavorito);
+}
+
 function filterGarments() {
   var q = ui.search.trim().toLowerCase();
   var list = appData.garments.filter(function (g) {
     if (ui.filterCategoria && g.categoria !== ui.filterCategoria) return false;
+    if (ui.filterSubcategoria && (g.subcategoria || '') !== ui.filterSubcategoria) return false;
     if (ui.filterColor && (!g.colorPrincipal || g.colorPrincipal.id !== ui.filterColor)) return false;
     if (ui.filterTemporada && (g.temporadas || []).indexOf(ui.filterTemporada) === -1 && (g.temporadas || []).indexOf('todo el a\u00F1o') === -1) return false;
+    if (ui.filterEstilo && (g.estilos || []).indexOf(ui.filterEstilo) === -1) return false;
+    if (ui.filterTejido && (g.tejido || '') !== ui.filterTejido) return false;
+    if (ui.filterMarca && (g.marca || '') !== ui.filterMarca) return false;
     if (ui.filterFavorito && !g.favorito) return false;
     if (q) {
       var hay = [g.nombre, g.marca, g.subcategoria, g.notas, g.tejido, g.corte].join(' ').toLowerCase();
@@ -629,7 +671,7 @@ function bindArmarioEvents() {
     var el = document.getElementById('armarioSearch');
     if (el) { el.focus(); el.setSelectionRange(pos, pos); }
   });
-  ['filterCategoria', 'filterColor', 'filterTemporada', 'armarioSort'].forEach(function (id) {
+  ['filterCategoria', 'filterSubcategoria', 'filterColor', 'filterTemporada', 'filterEstilo', 'filterTejido', 'filterMarca', 'armarioSort'].forEach(function (id) {
     var el = document.getElementById(id);
     if (el) el.addEventListener('change', function () {
       ui[id === 'armarioSort' ? 'sort' : id] = this.value;
@@ -638,6 +680,12 @@ function bindArmarioEvents() {
   });
   var fav = document.getElementById('btnFilterFav');
   if (fav) fav.addEventListener('click', function () { ui.filterFavorito = !ui.filterFavorito; renderArmario(); });
+  var clear = document.getElementById('btnClearFilters');
+  if (clear) clear.addEventListener('click', function () {
+    ui.search = ''; ui.filterCategoria = ''; ui.filterSubcategoria = ''; ui.filterColor = '';
+    ui.filterTemporada = ''; ui.filterEstilo = ''; ui.filterTejido = ''; ui.filterMarca = ''; ui.filterFavorito = false;
+    renderArmario();
+  });
   var manual = document.getElementById('btnAddManualGarment');
   if (manual) manual.addEventListener('click', function () { openPrendaModal(null); });
   var grid = document.getElementById('garmentsGrid');
@@ -875,22 +923,29 @@ function renderLooks() {
   var html = '<div class="import-card"><div class="import-card-top">' +
     '<div><div class="import-title">Mis looks</div><div class="import-sub">' + appData.outfits.length + ' looks guardados con tus prendas reales</div></div>' +
     '<button class="btn btn-primary" id="btnNewLook">+ Nuevo look</button></div>' +
-    '<div class="filter-row"><select id="lookFiltro" class="form-select">' +
+    '<div class="filter-row"><input type="search" id="lookSearch" class="filter-input" placeholder="Buscar por nombre, ocasi\u00F3n o prenda" value="' + escapeHtml(ui.lookSearch) + '">' +
+    '<select id="lookFiltro" class="form-select">' +
       [['todos', 'Todos los looks'], ['favoritos', 'Favoritos']].concat(Rules.OCASIONES.map(function (o) { return [o, 'Ocasi\u00F3n: ' + o]; })).map(function (o) {
         return '<option value="' + escapeHtml(o[0]) + '"' + (ui.lookFiltro === o[0] ? ' selected' : '') + '>' + escapeHtml(o[1]) + '</option>';
       }).join('') +
     '</select></div></div>';
 
+  var lq = (ui.lookSearch || '').trim().toLowerCase();
   var list = appData.outfits.filter(function (o) {
-    if (ui.lookFiltro === 'favoritos') return !!o.favorito;
-    if (ui.lookFiltro !== 'todos') return o.ocasion === ui.lookFiltro;
+    if (ui.lookFiltro === 'favoritos' && !o.favorito) return false;
+    if (ui.lookFiltro !== 'todos' && ui.lookFiltro !== 'favoritos' && o.ocasion !== ui.lookFiltro) return false;
+    if (lq) {
+      var garmentNames = (o.items || []).map(findGarment).filter(Boolean).map(function (g) { return g.nombre || ''; }).join(' ');
+      var hay = [o.nombre, o.ocasion, o.estilo, o.temporada, o.notas, garmentNames].join(' ').toLowerCase();
+      if (hay.indexOf(lq) === -1) return false;
+    }
     return true;
   });
   list.sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
 
   if (!list.length) {
     html += '<div class="phase-card"><div class="phase-title">' + (appData.outfits.length ? 'Sin resultados' : 'A\u00FAn no hay looks') + '</div>' +
-      '<p class="phase-text">' + (appData.outfits.length ? 'Cambia el filtro seleccionado.' : 'Crea tu primer look eligiendo prendas de tu armario, o pide una propuesta a Mi estilista.') + '</p>' +
+      '<p class="phase-text">' + (appData.outfits.length ? 'Cambia el filtro o la b\u00FAsqueda.' : 'Crea tu primer look eligiendo prendas de tu armario, o pide una propuesta a Mi estilista.') + '</p>' +
       (appData.outfits.length ? '' : '<button class="btn btn-primary" id="btnNewLook">+ Crear look</button>') + '</div>';
   } else {
     html += '<div class="looks-grid">';
@@ -901,8 +956,8 @@ function renderLooks() {
         '<div class="look-card-head"><div><div class="look-name">' + escapeHtml(o.nombre) + (o.favorito ? ' \u2605' : '') + '</div>' +
         '<div class="look-sub">' + escapeHtml(o.ocasion || 'Sin ocasi\u00F3n') + (o.estilo ? ' \u00B7 ' + escapeHtml(o.estilo) : '') + '</div></div>' +
         '<div class="look-actions">' +
-          '<button class="icon-btn" data-rate-look="' + escapeHtml(o.id) + '" title="Valorar">\u2605</button>' +
           '<button class="icon-btn" data-fav-look="' + escapeHtml(o.id) + '" title="Favorito">' + (o.favorito ? '\u2605' : '\u2606') + '</button>' +
+          '<button class="icon-btn" data-dup-look="' + escapeHtml(o.id) + '" title="Duplicar">\u29C9</button>' +
           '<button class="icon-btn" data-edit-look="' + escapeHtml(o.id) + '" title="Editar">\u270E</button>' +
           '<button class="icon-btn danger" data-del-look="' + escapeHtml(o.id) + '" title="Eliminar">\u00D7</button>' +
         '</div></div>' +
@@ -911,6 +966,9 @@ function renderLooks() {
           return '<div class="look-thumb" title="' + escapeHtml(g.nombre) + '">' +
             (ref ? '<img data-ref="' + escapeHtml(ref) + '" data-size="thumb" alt="' + escapeHtml(g.nombre) + '">' : '<span>?</span>') + '</div>';
         }).join('') + '</div>' +
+        (o.images && o.images.length ? '<div class="look-worn-row">' + o.images.map(function (im) {
+          return '<div class="look-worn-photo"><img data-ref="' + escapeHtml(im.photo_ref) + '" data-size="thumb" alt="Look puesto"></div>';
+        }).join('') + '</div>' : '') +
         '<div class="look-items">' + items.map(function (g) { return escapeHtml(g.nombre); }).join(' \u00B7 ') + '</div>' +
         renderFeedbackRow(o.id) +
       '</div>';
@@ -953,7 +1011,8 @@ function openLookModal(id, presetItems) {
   var o = id ? findOutfit(id) : null;
   lookModalState = {
     id: o ? o.id : null,
-    selected: o ? (o.items || []).slice() : (presetItems ? presetItems.slice() : [])
+    selected: o ? (o.items || []).slice() : (presetItems ? presetItems.slice() : []),
+    images: o && Array.isArray(o.images) ? o.images.slice() : []
   };
   document.getElementById('lookModalTitle').textContent = o ? 'Editar look' : 'Nuevo look';
   document.getElementById('inputLookNombre').value = o ? (o.nombre || '') : '';
@@ -963,7 +1022,41 @@ function openLookModal(id, presetItems) {
   document.getElementById('inputLookNotas').value = o ? (o.notas || '') : '';
   document.getElementById('chkLookFavorito').checked = !!(o && o.favorito);
   renderLookSelector();
+  renderLookFotosStrip();
   openModal('modalLook');
+}
+
+function renderLookFotosStrip() {
+  var strip = document.getElementById('lookFotosStrip');
+  if (!strip) return;
+  var imgs = lookModalState.images || [];
+  strip.innerHTML = imgs.map(function (im, i) {
+    return '<div class="prenda-foto-item"><img data-ref="' + escapeHtml(im.photo_ref) + '" data-size="thumb" alt="Foto del look">' +
+      '<button type="button" class="prenda-foto-del" data-del-look-foto="' + i + '">\u00D7</button></div>';
+  }).join('');
+  fillThumbs(strip);
+}
+
+function storeLookFiles(fileList) {
+  var files = Array.prototype.slice.call(fileList || []).filter(function (f) {
+    return f && f.type && f.type.indexOf('image/') === 0;
+  });
+  if (!files.length) return Promise.resolve();
+  return PhotoStore.init().then(function () {
+    return files.reduce(function (chain, file) {
+      return chain.then(function () {
+        return PhotoHash.sha256(file).then(function (ref) {
+          for (var i = 0; i < lookModalState.images.length; i++) if (lookModalState.images[i].photo_ref === ref) return;
+          return PhotoHash.analyze(file).then(function (info) {
+            var imgObj = { photo_ref: ref, phash: info.phash, palette: info.palette, width: info.width, height: info.height };
+            return PhotoStore.put(ref, 'thumb', info.thumb)
+              .then(function () { return PhotoStore.put(ref, 'full', info.full); })
+              .then(function () { lookModalState.images.push(imgObj); });
+          });
+        });
+      });
+    }, Promise.resolve());
+  }).then(renderLookFotosStrip);
 }
 
 function renderLookSelector() {
@@ -998,7 +1091,8 @@ function submitLookForm() {
     estilo: document.getElementById('inputLookEstilo').value,
     temporada: document.getElementById('inputLookTemporada').value,
     notas: document.getElementById('inputLookNotas').value.trim(),
-    favorito: document.getElementById('chkLookFavorito').checked
+    favorito: document.getElementById('chkLookFavorito').checked,
+    images: lookModalState.images.slice()
   };
   if (lookModalState.id) {
     var o = findOutfit(lookModalState.id);
@@ -1012,11 +1106,33 @@ function submitLookForm() {
   saveToSupabase().then(renderCurrentView);
 }
 
+function duplicateLook(id) {
+  var o = findOutfit(id);
+  if (!o) return;
+  var copy = Object.assign({}, o, {
+    id: uid('o'),
+    nombre: (o.nombre || 'Look') + ' (copia)',
+    items: (o.items || []).slice(),
+    images: (o.images || []).slice(),
+    favorito: false,
+    created_at: new Date().toISOString()
+  });
+  appData.outfits.push(copy);
+  showToast('Look duplicado');
+  saveToSupabase().then(renderLooks);
+}
+
 function deleteLook(id) {
   showConfirm('\u00BF Eliminar este look?', function () {
+    var target = findOutfit(id);
+    var refs = target && target.images ? target.images.map(function (im) { return im.photo_ref; }) : [];
     appData.outfits = appData.outfits.filter(function (o) { return o.id !== id; });
     appData.outfitFeedback = appData.outfitFeedback.filter(function (f) { return f.outfit_id !== id; });
     appData.outfitCalendar = appData.outfitCalendar.filter(function (e) { return e.outfit_id !== id; });
+    var remaining = {};
+    appData.garments.forEach(function (g) { (g.images || []).forEach(function (im) { remaining[im.photo_ref] = true; }); });
+    appData.outfits.forEach(function (o) { (o.images || []).forEach(function (im) { remaining[im.photo_ref] = true; }); });
+    refs.forEach(function (r) { if (!remaining[r]) PhotoStore.remove(r); });
     saveToSupabase().then(renderCurrentView);
   });
 }
@@ -1607,6 +1723,13 @@ function bindGlobalEvents() {
   document.getElementById('btnAddPrendaFotos').addEventListener('click', function () {
     document.getElementById('fileInputPrenda').click();
   });
+  document.getElementById('fileInputLook').addEventListener('change', function () {
+    if (this.files && this.files.length) storeLookFiles(this.files);
+    this.value = '';
+  });
+  document.getElementById('btnAddLookFotos').addEventListener('click', function () {
+    document.getElementById('fileInputLook').click();
+  });
   document.getElementById('prendaForm').addEventListener('submit', function (e) {
     e.preventDefault(); submitPrendaForm();
   });
@@ -1651,6 +1774,18 @@ function bindGlobalEvents() {
     renderPrendaFotosStrip();
   });
 
+  document.getElementById('lookFotosStrip').addEventListener('click', function (e) {
+    var del = e.target.closest('[data-del-look-foto]');
+    if (!del) return;
+    var idx = parseInt(del.dataset.delLookFoto, 10);
+    var removed = lookModalState.images.splice(idx, 1)[0];
+    if (removed && lookModalState.images.every(function (im) { return im.photo_ref !== removed.photo_ref; })) {
+      var used = allImages().some(function (x) { return x.image.photo_ref === removed.photo_ref; }) ||
+        appData.outfits.some(function (o) { return (o.images || []).some(function (im) { return im.photo_ref === removed.photo_ref; }); });
+      if (!used) PhotoStore.remove(removed.photo_ref);
+    }
+    renderLookFotosStrip();
+  });
   document.getElementById('lookForm').addEventListener('submit', function (e) { e.preventDefault(); submitLookForm(); });
   document.getElementById('lookPrendasSelector').addEventListener('click', function (e) {
     var btn = e.target.closest('[data-pick-garment]');
@@ -1682,6 +1817,7 @@ function bindGlobalEvents() {
     if ((btn = t.closest('#btnLogout'))) { logout(); return; }
     if ((btn = t.closest('#btnNewLook'))) { openLookModal(null); return; }
     if ((btn = t.closest('[data-edit-look]'))) { openLookModal(btn.dataset.editLook); return; }
+    if ((btn = t.closest('[data-dup-look]'))) { duplicateLook(btn.dataset.dupLook); return; }
     if ((btn = t.closest('[data-del-look]'))) { deleteLook(btn.dataset.delLook); return; }
     if ((btn = t.closest('[data-fav-look]'))) {
       var o = findOutfit(btn.dataset.favLook);
@@ -1738,6 +1874,17 @@ function bindGlobalEvents() {
         saveToSupabase().then(renderAgenda);
       });
       return;
+    }
+  });
+
+  document.getElementById('mainContent').addEventListener('input', function (e) {
+    var el = e.target;
+    if (el.id === 'lookSearch') {
+      ui.lookSearch = el.value;
+      var pos = el.selectionStart;
+      renderLooks();
+      var input = document.getElementById('lookSearch');
+      if (input) { input.focus(); input.setSelectionRange(pos, pos); }
     }
   });
 

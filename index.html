@@ -191,6 +191,10 @@
         </div>
         <div class="form-group"><label for="inputLookTemporada">Temporada</label><select id="inputLookTemporada" class="form-select"></select></div>
         <div class="form-group"><label>Prendas del look</label><div id="lookPrendasSelector" class="look-selector"></div></div>
+        <div class="form-group"><label>Fotos del conjunto puesto</label>
+          <div id="lookFotosStrip" class="prenda-fotos-strip"></div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnAddLookFotos">+ A&ntilde;adir fotos</button>
+        </div>
         <div class="form-group"><label for="inputLookNotas">Notas</label><textarea id="inputLookNotas" rows="2" placeholder="Opcional"></textarea></div>
         <label class="switch-row"><span>Favorito</span><input type="checkbox" id="chkLookFavorito"></label>
       </form>
@@ -262,6 +266,7 @@
 
   <input type="file" id="fileInputROP" accept="image/*" multiple class="hidden">
   <input type="file" id="fileInputPrenda" accept="image/*" multiple class="hidden">
+  <input type="file" id="fileInputLook" accept="image/*" multiple class="hidden">
 
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
