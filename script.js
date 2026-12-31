@@ -288,7 +288,7 @@ function showConfirm(message, onConfirm, buttonText) {
   confirmCallback = onConfirm;
   document.getElementById('confirmText').textContent = message;
   document.getElementById('btnConfirmOk').textContent = buttonText || 'Eliminar';
-  if (buttonText === 'Crear') {
+  if (buttonText === 'Crear' || buttonText === 'Añadir al armario') {
     document.getElementById('confirmIcon').innerHTML = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2ecc71" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
   } else {
     document.getElementById('confirmIcon').innerHTML = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e74c3c" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>';
@@ -765,9 +765,18 @@ function populatePrendaSelects() {
   fill('inputLookOcasion', Rules.OCASIONES);
   fill('inputLookEstilo', Rules.ESTILOS);
   fill('inputLookTemporada', Rules.TEMPORADAS.concat(['todo el a\u00F1o']));
-  fill('inputWishCategoria', Rules.CATEGORIAS.map(function (c) { return c.id; }));
-  fill('inputWishPrioridad', Rules.PRIORIDADES);
-  fill('inputWishEstado', Rules.ESTADOS_WISH);
+  var catSel = document.getElementById('inputWishCategoria');
+  if (catSel) catSel.innerHTML = '<option value="">Sin especificar</option>' + Rules.CATEGORIAS.map(function (c) {
+    return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.nombre) + '</option>';
+  }).join('');
+  var priSel = document.getElementById('inputWishPrioridad');
+  if (priSel) priSel.innerHTML = Rules.PRIORIDADES.map(function (v) {
+    return '<option value="' + escapeHtml(v) + '">' + escapeHtml(wishPrioridadLabel(v)) + '</option>';
+  }).join('');
+  var estSel = document.getElementById('inputWishEstado');
+  if (estSel) estSel.innerHTML = Rules.ESTADOS_WISH.map(function (v) {
+    return '<option value="' + escapeHtml(v) + '">' + escapeHtml(wishEstadoLabel(v)) + '</option>';
+  }).join('');
 }
 
 function chipHtml(key, value, label, active, extra) {
@@ -1323,97 +1332,91 @@ function renderStyleProfile() {
   return html;
 }
 
-function renderInspiracion() {
-  var diag = Rules.buildDiagnosis(appData);
-  var gaps = Rules.buildGaps(appData, diag);
-  var html = '<div class="tabs">' +
-    [['diagnostico', 'Diagn\u00F3stico'], ['gaps', 'Gaps / Wishlist'], ['tendencias', 'Tendencias']].map(function (t) {
-      return '<button class="tab' + (ui.inspiracionTab === t[0] ? ' active' : '') + '" data-insp-tab="' + t[0] + '">' + t[1] + '</button>';
-    }).join('') + '</div>';
+var WISH_ESTADO_LABELS = { pendiente: 'Pendiente', adquirida: 'Adquirida', descartada: 'Descartada' };
+var WISH_PRIORIDAD_LABELS = { imprescindible: 'Imprescindible', 'muy recomendable': 'Muy recomendable', interesante: 'Interesante', tendencia: 'Tendencia' };
 
-  if (ui.inspiracionTab === 'diagnostico') {
-    html += '<div class="diag-summary"><div class="diag-metric"><strong>' + diag.totalPrendas + '</strong><span>Prendas</span></div>' +
-      '<div class="diag-metric"><strong>' + diag.clasificadas + '</strong><span>Clasificadas</span></div>' +
-      '<div class="diag-metric"><strong>' + diag.totalLooks + '</strong><span>Looks</span></div>' +
-      '<div class="diag-metric"><strong>' + diag.prendasSinUsar + '</strong><span>Sin usar</span></div></div>' +
-      '<p class="profile-note">' + escapeHtml(diag.aviso) + '</p>';
-    var findings = diag.findings.filter(function (f) { return (appData.diagnosisDismissed || []).indexOf(f.id) === -1; });
-    if (!findings.length) html += '<div class="empty-state"><p class="empty-title">Sin hallazgos pendientes</p><p class="empty-sub">Tus datos est\u00E1n al d\u00EDa seg\u00FAn las reglas locales</p></div>';
-    else {
-      html += '<div class="findings-list">';
-      findings.forEach(function (f) {
-        html += '<div class="finding-card ' + f.nivel + '">' +
-          '<div class="finding-head"><strong>' + escapeHtml(f.titulo) + '</strong>' +
-          '<button class="icon-btn" data-dismiss-finding="' + escapeHtml(f.id) + '" title="Descartar">\u00D7</button></div>' +
-          '<p>' + escapeHtml(f.detalle) + '</p>' +
-          (f.garment_ids && f.garment_ids.length ? '<div class="reason-list">' + f.garment_ids.slice(0, 4).map(function (id) {
-            var g = findGarment(id);
-            if (!g) return '';
-            var ref = firstRef(g);
-            return '<span class="mini-garment">' + (ref ? '<img data-ref="' + escapeHtml(ref) + '" data-size="thumb" alt="">' : '') + escapeHtml(g.nombre) + '</span>';
-          }).join('') + '</div>' : '') +
-        '</div>';
+function categoriaLabel(id) {
+  var c = Rules.CATEGORIAS.filter(function (x) { return x.id === id; })[0];
+  return c ? c.nombre : (id || 'Sin categor\u00EDa');
+}
+
+function wishEstadoLabel(estado) {
+  return WISH_ESTADO_LABELS[estado] || estado || 'Pendiente';
+}
+
+function wishPrioridadLabel(p) {
+  return WISH_PRIORIDAD_LABELS[p] || p || 'Interesante';
+}
+
+function renderMiniGarments(ids, max) {
+  var html = '';
+  var limit = max || 4;
+  (ids || []).slice(0, limit).forEach(function (id) {
+    var g = findGarment(id);
+    if (!g) return;
+    var ref = firstRef(g);
+    html += '<span class="mini-garment">' + (ref ? '<img data-ref="' + escapeHtml(ref) + '" data-size="thumb" alt="">' : '') + escapeHtml(g.nombre) + '</span>';
+  });
+  if ((ids || []).length > limit) html += '<span class="mini-more">+' + ((ids || []).length - limit) + '</span>';
+  return html;
+}
+
+function diagnosisSignature(diag) {
+  return JSON.stringify({
+    g: appData.garments.length,
+    o: appData.outfits.length,
+    f: appData.outfitFeedback.length,
+    c: appData.outfitCalendar.length,
+    w: appData.wishlist.length,
+    t: appData.tendencias.length,
+    ids: diag.findings.map(function (f) { return f.id; }),
+    str: diag.fortalezas.map(function (f) { return f.titulo; }),
+    und: diag.underused.map(function (u) { return u.garment_id; }),
+    res: diag.resumen
+  });
+}
+
+function ensureDiagnosisSnapshot(diag, force) {
+  if (!Array.isArray(appData.diagnoses)) appData.diagnoses = [];
+  var sig = diagnosisSignature(diag);
+  var latest = appData.diagnoses[0];
+  if (!force && latest && latest.signature === sig) return latest.fecha;
+  var snap = {
+    id: uid('diag'),
+    fecha: new Date().toISOString(),
+    resumen: diag.resumen,
+    totalPrendas: diag.totalPrendas,
+    clasificadas: diag.clasificadas,
+    totalLooks: diag.totalLooks,
+    prendasSinUsar: diag.prendasSinUsar,
+    potentialCombinations: diag.potentialCombinations,
+    signature: sig
+  };
+  appData.diagnoses.unshift(snap);
+  if (appData.diagnoses.length > 20) appData.diagnoses = appData.diagnoses.slice(0, 20);
+  saveToSupabase();
+  return snap.fecha;
+}
+
+function tendenciaGarments(t) {
+  var text = [t.titulo, t.notas].join(' ').toLowerCase();
+  var seen = {};
+  var out = [];
+  appData.garments.forEach(function (g) {
+    var hit = false;
+    var colId = g.colorPrincipal && g.colorPrincipal.id;
+    if (colId) {
+      var c = Rules.COLORES.filter(function (x) { return x.id === colId; })[0];
+      if (c && text.indexOf(c.nombre.toLowerCase()) !== -1) hit = true;
+    }
+    if (!hit) {
+      (g.estilos || []).forEach(function (st) {
+        if (text.indexOf(String(st).toLowerCase()) !== -1) hit = true;
       });
-      html += '</div>';
     }
-  } else if (ui.inspiracionTab === 'gaps') {
-    html += '<div class="import-card"><div class="import-card-top">' +
-      '<div><div class="import-title">Wardrobe Gaps</div><div class="import-sub">Sugerencias calculadas a partir de tus huecos reales; t\u00FA decides qu\u00E9 a\u00F1adir</div></div>' +
-      '<button class="btn btn-primary" id="btnNewWish">+ A\u00F1adir a wishlist</button></div></div>';
-    if (gaps.recommendations.length) {
-      html += '<h2 class="section-title">Recomendaciones autom\u00E1ticas (' + gaps.recommendations.length + ')</h2><div class="findings-list">';
-      gaps.recommendations.forEach(function (r, idx) {
-        html += '<div class="finding-card oportunidad"><div class="finding-head"><strong>' + escapeHtml(r.descripcion) + '</strong>' +
-          '<button class="btn btn-primary btn-sm" data-add-gap="' + idx + '">A\u00F1adir</button></div>' +
-          '<p>' + escapeHtml(r.justificacion) + ' \u00B7 Prioridad: ' + escapeHtml(r.prioridad) + '</p></div>';
-      });
-      html += '</div>';
-    }
-    html += '<h2 class="section-title">Tu wishlist (' + appData.wishlist.length + ')</h2>';
-    if (!appData.wishlist.length) html += '<div class="empty-state"><p class="empty-title">Wishlist vac\u00EDa</p></div>';
-    else {
-      html += '<div class="findings-list">';
-      appData.wishlist.forEach(function (w) {
-        html += '<div class="finding-card info"><div class="finding-head"><strong>' + escapeHtml(w.descripcion) + '</strong>' +
-          '<span class="wish-badge ' + escapeHtml(w.estado) + '">' + escapeHtml(w.estado) + '</span></div>' +
-          '<p>' + escapeHtml(w.categoria || '') + (w.prioridad ? ' \u00B7 ' + escapeHtml(w.prioridad) : '') + (w.precio ? ' \u00B7 ' + w.precio + ' \u20AC' : '') + '</p>' +
-          (w.justificacion ? '<p class="wish-just">' + escapeHtml(w.justificacion) + '</p>' : '') +
-          '<div class="wish-actions"><button class="btn-link" data-edit-wish="' + escapeHtml(w.id) + '">Editar</button>' +
-          '<button class="btn-link danger" data-del-wish="' + escapeHtml(w.id) + '">Eliminar</button></div></div>';
-      });
-      html += '</div>';
-    }
-    if (gaps.opportunities.length) {
-      html += '<h2 class="section-title">Combinaciones sin probar</h2><div class="findings-list">' +
-        gaps.opportunities.map(function (o) {
-          return '<div class="finding-card oportunidad"><strong>' + escapeHtml(o.titulo) + '</strong><p>' + escapeHtml(o.detalle) + '</p></div>';
-        }).join('') + '</div>';
-    }
-  } else {
-    html += '<div class="import-card"><div class="import-card-top">' +
-      '<div><div class="import-title">Referencias de tendencias</div><div class="import-sub">Tus fuentes manuales, contrastadas con tu armario sin IA</div></div>' +
-      '<button class="btn btn-primary" id="btnNewTendencia">+ Nueva referencia</button></div></div>';
-    if (!appData.tendencias.length) {
-      html += '<div class="phase-card"><div class="phase-title">Sin referencias guardadas</div>' +
-        '<p class="phase-text">A\u00F1ade revistas, tiendas o enlaces que te inspiren y compara paletas y estilos con tus prendas.</p></div>';
-    } else {
-      html += '<div class="findings-list">';
-      appData.tendencias.forEach(function (t) {
-        var matches = matchTendencia(t);
-        html += '<div class="finding-card info"><div class="finding-head"><strong>' + escapeHtml(t.titulo) + '</strong>' +
-          '<div><button class="icon-btn" data-edit-tend="' + escapeHtml(t.id) + '" title="Editar">\u270E</button>' +
-          '<button class="icon-btn danger" data-del-tend="' + escapeHtml(t.id) + '" title="Eliminar">\u00D7</button></div></div>' +
-          '<p>' + escapeHtml(t.medio || 'Sin medio') + (t.fecha ? ' \u00B7 ' + escapeHtml(t.fecha) : '') + '</p>' +
-          (t.notas ? '<p>' + escapeHtml(t.notas) + '</p>' : '') +
-          (t.url ? '<p><a href="' + escapeHtml(t.url) + '" target="_blank" rel="noopener noreferrer">Abrir enlace</a></p>' : '') +
-          '<div class="reason-list"><span class="reason">' + matches + '</span></div></div>';
-      });
-      html += '</div>';
-    }
-  }
-  var view = document.getElementById('viewInspiracion');
-  view.innerHTML = html;
-  fillThumbs(view);
+    if (hit && !seen[g.id]) { seen[g.id] = true; out.push(g); }
+  });
+  return out;
 }
 
 function matchTendencia(t) {
@@ -1424,6 +1427,237 @@ function matchTendencia(t) {
     if (text.indexOf(c.nombre.toLowerCase()) !== -1 && appData.garments.some(function (g) { return g.colorPrincipal && g.colorPrincipal.id === c.id; })) hits++;
   });
   return hits ? hits + ' coincidencia(s) local(es) con tu armario' : 'Sin coincidencias detectadas por texto/paleta';
+}
+
+function renderInspiracion() {
+  var diag = Rules.buildDiagnosis(appData);
+  var gaps = Rules.buildGaps(appData, diag);
+  var html = '<div class="tabs">' +
+    [['diagnostico', 'Diagn\u00F3stico'], ['gaps', 'Gaps / Wishlist'], ['tendencias', 'Tendencias'], ['estilo', 'Mi estilo']].map(function (t) {
+      return '<button class="tab' + (ui.inspiracionTab === t[0] ? ' active' : '') + '" data-insp-tab="' + t[0] + '">' + t[1] + '</button>';
+    }).join('') + '</div>';
+
+  if (ui.inspiracionTab === 'diagnostico') {
+    var updatedAt = ensureDiagnosisSnapshot(diag, false);
+    var dismissedCount = (appData.diagnosisDismissed || []).length;
+    html += '<div class="import-card"><div class="import-card-top">' +
+      '<div><div class="import-title">Wardrobe Diagnosis</div>' +
+      '<div class="import-sub">\u00DAltima actualizaci\u00F3n: ' + escapeHtml(formatDate(updatedAt)) + '</div></div>' +
+      '<div class="head-actions">' +
+        (dismissedCount ? '<button class="btn btn-secondary btn-sm" data-reset-dismissed>Restablecer descartes (' + dismissedCount + ')</button>' : '') +
+        '<button class="btn btn-primary btn-sm" data-refresh-diag>Actualizar diagn\u00F3stico</button>' +
+      '</div></div></div>';
+
+    html += '<div class="diag-summary">' +
+      '<div class="diag-metric"><strong>' + diag.totalPrendas + '</strong><span>Prendas</span></div>' +
+      '<div class="diag-metric"><strong>' + diag.clasificadas + '</strong><span>Clasificadas</span></div>' +
+      '<div class="diag-metric"><strong>' + diag.totalLooks + '</strong><span>Looks</span></div>' +
+      '<div class="diag-metric"><strong>' + diag.prendasSinUsar + '</strong><span>Sin usar</span></div>' +
+      '<div class="diag-metric"><strong>' + diag.potentialCombinations + '</strong><span>Combinaciones te\u00F3ricas</span></div></div>';
+    html += '<div class="diag-card"><p class="diag-resumen">' + escapeHtml(diag.resumen) + '</p>' +
+      '<p class="profile-note">' + escapeHtml(diag.aviso) + ' Las combinaciones te\u00F3ricas son una estimaci\u00F3n matem\u00E1tica de categor\u00EDas, no outfits validados.</p></div>';
+
+    if (diag.fortalezas.length) {
+      html += '<h2 class="section-title">Puntos fuertes</h2><div class="findings-list">' +
+        diag.fortalezas.map(function (f) {
+          return '<div class="finding-card fortaleza"><strong>' + escapeHtml(f.titulo) + '</strong><p>' + escapeHtml(f.detalle) + '</p></div>';
+        }).join('') + '</div>';
+    }
+
+    var visible = diag.findings.filter(function (f) { return (appData.diagnosisDismissed || []).indexOf(f.id) === -1; });
+    var carencias = visible.filter(function (f) { return f.tipo !== 'oportunidad'; });
+    var oportunidades = visible.filter(function (f) { return f.tipo === 'oportunidad'; });
+
+    html += '<h2 class="section-title">Desequilibrios y carencias</h2>';
+    if (!carencias.length) {
+      html += '<div class="empty-state"><p class="empty-title">Sin desequilibrios pendientes</p><p class="empty-sub">No hay alertas activas con los datos actuales</p></div>';
+    } else {
+      html += '<div class="findings-list">' + carencias.map(function (f) {
+        return '<div class="finding-card ' + escapeHtml(f.nivel) + '">' +
+          '<div class="finding-head"><strong>' + escapeHtml(f.titulo) + '</strong>' +
+          '<button class="icon-btn" data-dismiss-finding="' + escapeHtml(f.id) + '" title="Descartar">\u00D7</button></div>' +
+          '<p>' + escapeHtml(f.detalle) + '</p>' +
+          (f.garment_ids && f.garment_ids.length ? '<div class="reason-list">' + renderMiniGarments(f.garment_ids, 6) + '</div>' : '') +
+        '</div>';
+      }).join('') + '</div>';
+    }
+
+    if (diag.underused.length) {
+      html += '<h2 class="section-title">Prendas desaprovechadas</h2><div class="findings-list">' + diag.underused.map(function (u) {
+        var g = findGarment(u.garment_id);
+        if (!g) return '';
+        var ref = firstRef(g);
+        var prefIds = [u.garment_id].concat(u.partners.slice(0, 1).map(function (p) { return p.id; }));
+        return '<div class="finding-card info underused-card">' +
+          '<div class="underused-head"><div class="underused-thumb">' +
+            (ref ? '<img data-ref="' + escapeHtml(ref) + '" data-size="thumb" alt="' + escapeHtml(g.nombre) + '">' : '') +
+          '</div><div><strong>' + escapeHtml(g.nombre) + '</strong>' +
+          '<p class="profile-note">' + escapeHtml(categoriaLabel(g.categoria)) + ' \u00B7 ' + u.total_partners + ' posible(s) pareja(s) \u00B7 uso: ' + (u.usage || 0) + '</p>' +
+          '<p>' + (u.partners.length ? 'Puede funcionar con ' + u.partners.map(function (p) { return escapeHtml(p.nombre); }).join(', ') + '.' : 'Revisa su categor\u00EDa o etiquetas para encontrar pareja.') + '</p>' +
+          (u.reason ? '<p class="profile-note">' + escapeHtml(u.reason) + '</p>' : '') +
+          (u.partners.length ? '<button class="btn btn-secondary btn-sm" data-look-prefix="' + escapeHtml(prefIds.join(',')) + '">Crear look con esta prenda</button>' : '') +
+          '</div></div></div>';
+      }).join('') + '</div>';
+    }
+
+    html += '<h2 class="section-title">Oportunidades de estilismo</h2>';
+    if (!oportunidades.length) {
+      html += '<div class="empty-state"><p class="empty-title">Sin oportunidades nuevas</p><p class="empty-sub">Guarda m\u00E1s prendas o looks para descubrir combinaciones</p></div>';
+    } else {
+      html += '<div class="findings-list">' + oportunidades.map(function (f) {
+        var btn = f.garment_ids && f.garment_ids.length >= 2
+          ? '<button class="btn btn-secondary btn-sm" data-look-prefix="' + escapeHtml(f.garment_ids.slice().join(',')) + '">Crear look</button>'
+          : '';
+        return '<div class="finding-card oportunidad">' +
+          '<div class="finding-head"><strong>' + escapeHtml(f.titulo) + '</strong>' +
+          '<span class="finding-tools">' + btn +
+          '<button class="icon-btn" data-dismiss-finding="' + escapeHtml(f.id) + '" title="Descartar">\u00D7</button></span></div>' +
+          '<p>' + escapeHtml(f.detalle) + '</p>' +
+          (f.garment_ids && f.garment_ids.length ? '<div class="reason-list">' + renderMiniGarments(f.garment_ids, 4) + '</div>' : '') +
+        '</div>';
+      }).join('') + '</div>';
+    }
+
+    html += '<h2 class="section-title">Plan de mejora</h2><div class="findings-list">';
+    if (diag.plan && diag.plan.length) {
+      diag.plan.forEach(function (p) {
+        html += '<div class="finding-card info"><strong>Sin comprar \u00B7 ' + escapeHtml(p.titulo) + '</strong><p>' + escapeHtml(p.detalle) + '</p>' +
+          (p.garment_ids && p.garment_ids.length >= 2 ? '<button class="btn btn-secondary btn-sm" data-look-prefix="' + escapeHtml(p.garment_ids.slice().join(',')) + '">Crear look</button>' : '') + '</div>';
+      });
+    }
+    if (gaps.recommendations.length) {
+      gaps.recommendations.slice(0, 3).forEach(function (r) {
+        var idx = gaps.recommendations.indexOf(r);
+        html += '<div class="finding-card oportunidad"><div class="finding-head"><strong>' + escapeHtml(r.descripcion) + '</strong>' +
+          '<button class="btn btn-primary btn-sm" data-add-gap="' + idx + '">A\u00F1adir a wishlist</button></div>' +
+          '<p>' + escapeHtml(wishPrioridadLabel(r.prioridad)) + ' \u00B7 ' + escapeHtml(r.justificacion) + '</p>' +
+          (r.garment_ids && r.garment_ids.length ? '<div class="reason-list">' + renderMiniGarments(r.garment_ids, 4) + '</div>' : '') + '</div>';
+      });
+    } else {
+      html += '<div class="finding-card info"><strong>Sin compras urgentes</strong><p>Con los datos actuales no detectamos carencias funcionales claras. No necesitas comprar por obligaci\u00F3n; las sugerencias de tendencia son opcionales.</p></div>';
+    }
+    html += '</div>';
+  } else if (ui.inspiracionTab === 'gaps') {
+    html += '<div class="import-card"><div class="import-card-top">' +
+      '<div><div class="import-title">Wardrobe Gaps</div><div class="import-sub">Sugerencias calculadas a partir de tus huecos reales; t\u00FA decides qu\u00E9 a\u00F1adir</div></div>' +
+      '<button class="btn btn-primary" id="btnNewWish">+ A\u00F1adir a wishlist</button></div></div>';
+    if (gaps.recommendations.length) {
+      html += '<h2 class="section-title">Recomendaciones autom\u00E1ticas (' + gaps.recommendations.length + ')</h2><div class="findings-list">';
+      gaps.recommendations.forEach(function (r, idx) {
+        html += '<div class="finding-card oportunidad"><div class="finding-head"><strong>' + escapeHtml(r.descripcion) + '</strong>' +
+          '<span class="finding-tools"><button class="btn btn-primary btn-sm" data-add-gap="' + idx + '">A\u00F1adir</button>' +
+          '<button class="btn-link danger" data-dismiss-gap="' + idx + '">Descartar</button></span></div>' +
+          '<p class="wish-meta">' + escapeHtml(categoriaLabel(r.categoria)) + ' \u00B7 ' + escapeHtml(wishPrioridadLabel(r.prioridad)) +
+            (r.combinaciones_estimadas ? ' \u00B7 ~' + r.combinaciones_estimadas + ' combinaci\u00F3n(es) potencial(es)' : '') + '</p>' +
+          '<p>' + escapeHtml(r.justificacion) + '</p>' +
+          (r.garment_ids && r.garment_ids.length ? '<div class="reason-list">' + renderMiniGarments(r.garment_ids, 6) + '</div>' : '') +
+        '</div>';
+      });
+      html += '</div>';
+    } else {
+      html += '<div class="finding-card info"><strong>Sin carencias autom\u00E1ticas pendientes</strong><p>Tu armario cubre las categor\u00EDas y proporciones b\u00E1sicas seg\u00FAn las reglas locales. Si tienes una necesidad concreta, a\u00F1\u00E1dela manualmente a la wishlist.</p></div>';
+    }
+
+    var pendingBudget = 0, acquiredBudget = 0, pendingCount = 0, acquiredCount = 0;
+    appData.wishlist.forEach(function (w) {
+      if (w.estado === 'adquirida') { acquiredCount++; if (w.precio) acquiredBudget += Number(w.precio) || 0; }
+      else if (w.estado !== 'descartada') { pendingCount++; if (w.precio) pendingBudget += Number(w.precio) || 0; }
+    });
+    html += '<h2 class="section-title">Tu wishlist (' + appData.wishlist.length + ')</h2>';
+    html += '<div class="diag-summary">' +
+      '<div class="diag-metric"><strong>' + pendingCount + '</strong><span>Pendientes</span></div>' +
+      '<div class="diag-metric"><strong>' + acquiredCount + '</strong><span>Adquiridas</span></div>' +
+      '<div class="diag-metric"><strong>' + pendingBudget.toFixed(2) + ' \u20AC</strong><span>Presupuesto pendiente</span></div>' +
+      '<div class="diag-metric"><strong>' + acquiredBudget.toFixed(2) + ' \u20AC</strong><span>Gasto adquirido</span></div></div>';
+    if (!appData.wishlist.length) {
+      html += '<div class="empty-state"><p class="empty-title">Wishlist vac\u00EDa</p><p class="empty-sub">Guarda una recomendaci\u00F3n o a\u00F1ade una necesidad manual</p></div>';
+    } else {
+      html += '<div class="findings-list">';
+      appData.wishlist.forEach(function (w) {
+        var linked = w.garment_id ? findGarment(w.garment_id) : null;
+        var actions = '';
+        if (w.estado === 'pendiente') actions += '<button class="btn btn-primary btn-sm" data-wish-estado="adquirida" data-wish-id="' + escapeHtml(w.id) + '">Marcar adquirida</button>';
+        if (w.estado === 'adquirida' && !w.garment_id) actions += '<button class="btn btn-primary btn-sm" data-add-wish-wardrobe="' + escapeHtml(w.id) + '">A\u00F1adir al armario</button>';
+        if (w.estado !== 'descartada') actions += '<button class="btn-link" data-wish-estado="descartada" data-wish-id="' + escapeHtml(w.id) + '">Descartar</button>';
+        else actions += '<button class="btn-link" data-wish-estado="pendiente" data-wish-id="' + escapeHtml(w.id) + '">Reactivar</button>';
+        actions += '<button class="btn-link" data-edit-wish="' + escapeHtml(w.id) + '">Editar</button>' +
+          '<button class="btn-link danger" data-del-wish="' + escapeHtml(w.id) + '">Eliminar</button>';
+        html += '<div class="finding-card ' + (w.estado === 'descartada' ? 'info' : w.estado === 'adquirida' ? 'fortaleza' : 'oportunidad') + '">' +
+          '<div class="finding-head"><strong>' + escapeHtml(w.descripcion) + '</strong>' +
+          '<span class="wish-badge ' + escapeHtml(w.estado || 'pendiente') + '">' + escapeHtml(wishEstadoLabel(w.estado)) + '</span></div>' +
+          '<p class="wish-meta">' + escapeHtml(categoriaLabel(w.categoria)) +
+            ' \u00B7 ' + escapeHtml(wishPrioridadLabel(w.prioridad)) +
+            (w.precio != null && w.precio !== '' ? ' \u00B7 ' + Number(w.precio).toFixed(2) + ' \u20AC' : '') + '</p>' +
+          (w.justificacion ? '<p class="wish-just">' + escapeHtml(w.justificacion) + '</p>' : '') +
+          (w.notas ? '<p class="wish-notas">Notas: ' + escapeHtml(w.notas) + '</p>' : '') +
+          (w.garment_ids && w.garment_ids.length ? '<div class="reason-list">' + renderMiniGarments(w.garment_ids, 4) + '</div>' : '') +
+          (linked ? '<p class="wish-linked">En tu armario: <strong>' + escapeHtml(linked.nombre) + '</strong></p>' : '') +
+          '<div class="wish-actions">' + actions + '</div></div>';
+      });
+      html += '</div>';
+    }
+    if (gaps.opportunities.length) {
+      html += '<h2 class="section-title">Combinaciones sin probar</h2><div class="findings-list">' +
+        gaps.opportunities.map(function (o) {
+          return '<div class="finding-card oportunidad"><strong>' + escapeHtml(o.titulo) + '</strong><p>' + escapeHtml(o.detalle) + '</p>' +
+            (o.garment_ids && o.garment_ids.length >= 2 ? '<button class="btn btn-secondary btn-sm" data-look-prefix="' + escapeHtml(o.garment_ids.slice().join(',')) + '">Crear look</button>' : '') + '</div>';
+        }).join('') + '</div>';
+    }
+  } else if (ui.inspiracionTab === 'tendencias') {
+    html += '<div class="import-card"><div class="import-card-top">' +
+      '<div><div class="import-title">Referencias de tendencias</div><div class="import-sub">Tus fuentes manuales, contrastadas con tu armario sin IA</div></div>' +
+      '<button class="btn btn-primary" id="btnNewTendencia">+ Nueva referencia</button></div></div>';
+    if (!appData.tendencias.length) {
+      html += '<div class="phase-card"><div class="phase-title">Sin referencias guardadas</div>' +
+        '<p class="phase-text">A\u00F1ade revistas, tiendas o enlaces que te inspiren y compara paletas y estilos con tus prendas.</p></div>';
+    } else {
+      html += '<div class="findings-list">';
+      appData.tendencias.forEach(function (t) {
+        var matches = tendenciaGarments(t);
+        html += '<div class="finding-card info"><div class="finding-head"><strong>' + escapeHtml(t.titulo) + '</strong>' +
+          '<div><button class="icon-btn" data-edit-tend="' + escapeHtml(t.id) + '" title="Editar">\u270E</button>' +
+          '<button class="icon-btn danger" data-del-tend="' + escapeHtml(t.id) + '" title="Eliminar">\u00D7</button></div></div>' +
+          '<p class="wish-meta">' + escapeHtml(t.medio || 'Sin medio') + (t.fecha ? ' \u00B7 ' + escapeHtml(t.fecha) : '') + '</p>' +
+          (t.notas ? '<p>' + escapeHtml(t.notas) + '</p>' : '') +
+          (t.url ? '<p><a href="' + escapeHtml(t.url) + '" target="_blank" rel="noopener noreferrer">Abrir enlace</a></p>' : '') +
+          '<div class="reason-list"><span class="reason">' + escapeHtml(matchTendencia(t)) + '</span></div>' +
+          (matches.length ? '<div class="reason-list">' + matches.slice(0, 6).map(function (g) {
+            var ref = firstRef(g);
+            return '<span class="mini-garment">' + (ref ? '<img data-ref="' + escapeHtml(ref) + '" data-size="thumb" alt="">' : '') + escapeHtml(g.nombre) + '</span>';
+          }).join('') + '</div>' : '') +
+        '</div>';
+      });
+      html += '</div>';
+    }
+  } else {
+    var prefs = appData.stylePreferences || {};
+    var insp = Array.isArray(prefs.inspirationImages) ? prefs.inspirationImages : [];
+    html += '<div class="import-card"><div class="import-card-top">' +
+      '<div><div class="import-title">Mi estilo</div><div class="import-sub">Tu perfil, preferencias y fotos de inspiraci\u00F3n</div></div>' +
+      '<button class="btn btn-secondary" id="btnGoConfig">Editar en Configuraci\u00F3n</button></div></div>';
+    html += '<div class="profile-group"><div class="profile-label">Descripci\u00F3n de mi estilo</div>' +
+      '<p>' + (prefs.profileText ? escapeHtml(prefs.profileText) : '<span class="profile-note">A\u00FAn no has escrito una descripci\u00F3n de tu estilo.</span>') + '</p></div>';
+    var likedC = prefs.likedColors || [], dislikedC = prefs.dislikedColors || [];
+    var likedS = prefs.likedStyles || [], dislikedS = prefs.dislikedStyles || [];
+    html += '<div class="profile-group"><div class="profile-label">Colores y estilos que te gustan</div><div class="chip-grid">' +
+      likedC.map(function (id) { var c = Rules.COLORES.filter(function (x) { return x.id === id; })[0]; return c ? '<span class="chip selected">' + escapeHtml(c.nombre) + '</span>' : ''; }).join('') +
+      likedS.map(function (s) { return '<span class="chip selected">' + escapeHtml(s) + '</span>'; }).join('') +
+      (!likedC.length && !likedS.length ? '<span class="profile-note">Sin preferencias marcadas todav\u00EDa.</span>' : '') + '</div></div>';
+    if (dislikedC.length || dislikedS.length) {
+      html += '<div class="profile-group"><div class="profile-label">Evitar</div><div class="chip-grid">' +
+        dislikedC.map(function (id) { var c = Rules.COLORES.filter(function (x) { return x.id === id; })[0]; return c ? '<span class="chip">' + escapeHtml(c.nombre) + '</span>' : ''; }).join('') +
+        dislikedS.map(function (s) { return '<span class="chip">' + escapeHtml(s) + '</span>'; }).join('') + '</div></div>';
+    }
+    html += '<div class="profile-group"><div class="profile-label">Fotos de inspiraci\u00F3n (' + insp.length + ')</div>';
+    if (!insp.length) html += '<p class="profile-note">A\u00F1ade fotos de looks que te gusten desde Configuraci\u00F3n; se guardan solo en este dispositivo.</p>';
+    else html += '<div class="insp-grid">' + insp.map(function (im) {
+      return '<div class="insp-photo"><img data-ref="' + escapeHtml(im.photo_ref) + '" data-size="thumb" alt="Inspiraci\u00F3n"></div>';
+    }).join('') + '</div>';
+    html += '</div>';
+  }
+  var view = document.getElementById('viewInspiracion');
+  view.innerHTML = html;
+  fillThumbs(view);
 }
 
 function openWishlistModal(id, preset) {
@@ -1437,6 +1671,8 @@ function openWishlistModal(id, preset) {
   document.getElementById('inputWishEstado').value = w ? (w.estado || 'pendiente') : 'pendiente';
   document.getElementById('inputWishPrecio').value = w && w.precio != null ? w.precio : '';
   document.getElementById('inputWishJustificacion').value = w ? (w.justificacion || '') : '';
+  var notasEl = document.getElementById('inputWishNotas');
+  if (notasEl) notasEl.value = w ? (w.notas || '') : '';
   openModal('modalWishlist');
 }
 
@@ -1449,7 +1685,8 @@ function submitWishlistForm() {
     prioridad: document.getElementById('inputWishPrioridad').value,
     estado: document.getElementById('inputWishEstado').value,
     precio: document.getElementById('inputWishPrecio').value ? Number(document.getElementById('inputWishPrecio').value) : null,
-    justificacion: document.getElementById('inputWishJustificacion').value.trim()
+    justificacion: document.getElementById('inputWishJustificacion').value.trim(),
+    notas: document.getElementById('inputWishNotas') ? document.getElementById('inputWishNotas').value.trim() : ''
   };
   if (wishlistEditId) {
     var w = appData.wishlist.filter(function (x) { return x.id === wishlistEditId; })[0];
@@ -1464,6 +1701,65 @@ function submitWishlistForm() {
   }
   wishlistPreset = null;
   closeModal('modalWishlist');
+  saveToSupabase().then(renderInspiracion);
+}
+
+function setWishlistEstado(id, estado) {
+  var w = appData.wishlist.filter(function (x) { return x.id === id; })[0];
+  if (!w) return;
+  w.estado = estado;
+  if (estado === 'adquirida' && !w.garment_id) {
+    saveToSupabase().then(renderInspiracion);
+    showConfirm('¿Añadir también «' + w.descripcion + '» a tu armario?', function () {
+      addWishToWardrobe(id);
+    }, 'Añadir al armario');
+  } else {
+    saveToSupabase().then(renderInspiracion);
+  }
+}
+
+function addWishToWardrobe(id) {
+  var w = appData.wishlist.filter(function (x) { return x.id === id; })[0];
+  if (!w) return;
+  if (w.garment_id && findGarment(w.garment_id)) {
+    showToast('Esta recomendación ya está en tu armario');
+    return;
+  }
+  var notas = [];
+  if (w.justificacion) notas.push(w.justificacion);
+  if (w.notas) notas.push('Notas wishlist: ' + w.notas);
+  var colorPrincipal = null;
+  var wishText = ((w.descripcion || '') + ' ' + (w.notas || '')).toLowerCase();
+  for (var ci = 0; ci < Rules.COLORES.length && !colorPrincipal; ci++) {
+    var col = Rules.COLORES[ci];
+    if (wishText.indexOf(col.nombre.toLowerCase()) !== -1) {
+      var rgb = Rules.hexToRgb(col.hex);
+      if (rgb) colorPrincipal = { id: col.id, nombre: col.nombre, hex: col.hex, r: rgb.r, g: rgb.g, b: rgb.b, neutro: col.neutro };
+    }
+  }
+  var g = {
+    id: newGarmentId(),
+    nombre: w.descripcion,
+    categoria: w.categoria || '',
+    subcategoria: '',
+    colorPrincipal: colorPrincipal,
+    temporadas: ['todo el año'],
+    estilos: [],
+    tejido: '',
+    corte: '',
+    volumen: '',
+    estampado: '',
+    marca: '',
+    notas: notas.join('\n'),
+    favorito: false,
+    images: [],
+    wishlist_id: w.id,
+    created_at: new Date().toISOString()
+  };
+  appData.garments.push(g);
+  w.garment_id = g.id;
+  w.estado = 'adquirida';
+  showToast('Prenda añadida al armario');
   saveToSupabase().then(renderInspiracion);
 }
 
@@ -1511,35 +1807,100 @@ function shiftMonth(ym, delta) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 }
 
+function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+function agendaDayKey(y, m, d) { return y + '-' + pad2(m) + '-' + pad2(d); }
+
+function agendaDateLabel(fecha) {
+  if (!fecha) return '';
+  var parts = fecha.split('-');
+  var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  if (isNaN(d.getTime())) return fecha;
+  return d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
 function renderAgenda() {
   var mes = ui.agendaMes;
+  var parts = mes.split('-');
+  var year = Number(parts[0]), month = Number(parts[1]);
   var entries = appData.outfitCalendar.filter(function (e) { return (e.fecha || '').indexOf(mes) === 0; })
-    .sort(function (a, b) { return (a.fecha || '').localeCompare(b.fecha || ''); });
+    .sort(function (a, b) { return (a.fecha || '').localeCompare(b.fecha || '') || (a.id || '').localeCompare(b.id || ''); });
   var html = '<div class="import-card"><div class="import-card-top">' +
-    '<div><div class="import-title">Mi agenda</div><div class="import-sub">' + appData.outfitCalendar.length + ' registros de looks planificados o usados</div></div>' +
-    '<button class="btn btn-primary" id="btnNewAgenda"' + (appData.outfits.length ? '' : ' disabled') + '>+ A\u00F1adir look</button></div>' +
+    '<div><div class="import-title">Mi agenda</div><div class="import-sub">' + appData.outfitCalendar.length + ' registros de looks planificados, usados o eventos</div></div>' +
+    '<button class="btn btn-primary" id="btnNewAgenda">+ A\u00F1adir / planificar</button></div>' +
     '<div class="month-nav"><button class="icon-btn" id="btnPrevMonth" aria-label="Mes anterior">&#8249;</button>' +
     '<strong>' + escapeHtml(monthLabel(mes)) + '</strong>' +
     '<button class="icon-btn" id="btnNextMonth" aria-label="Mes siguiente">&#8250;</button></div></div>';
 
+  var byDate = {};
+  entries.forEach(function (e) {
+    if (!byDate[e.fecha]) byDate[e.fecha] = [];
+    byDate[e.fecha].push(e);
+  });
+  var firstWeekday = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+  var daysInMonth = new Date(year, month, 0).getDate();
+  var todayKey = new Date().toISOString().slice(0, 10);
+  html += '<div class="agenda-calendar"><div class="cal-weekdays">' +
+    ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(function (d) { return '<span>' + d + '</span>'; }).join('') +
+    '</div><div class="cal-grid">';
+  for (var b = 0; b < firstWeekday; b++) html += '<span class="cal-day empty"></span>';
+  for (var day = 1; day <= daysInMonth; day++) {
+    var key = agendaDayKey(year, month, day);
+    var dayEntries = byDate[key] || [];
+    var pills = '';
+    dayEntries.slice(0, 2).forEach(function (e) {
+      var o = e.outfit_id ? findOutfit(e.outfit_id) : null;
+      var label = e.evento ? e.evento : (o ? o.nombre : (e.outfit_id ? 'Look eliminado' : 'Plan'));
+      pills += '<span class="cal-pill' + (e.evento ? ' event' : '') + '">' + escapeHtml(label) + '</span>';
+    });
+    if (dayEntries.length > 2) pills += '<span class="cal-more">+' + (dayEntries.length - 2) + '</span>';
+    html += '<button type="button" class="cal-day' + (dayEntries.length ? ' has-items' : '') + (key === todayKey ? ' today' : '') + '" data-agenda-day="' + key + '">' +
+      '<span class="cal-day-num">' + day + '</span>' + pills + '</button>';
+  }
+  html += '</div></div>';
+
   if (!entries.length) {
-    html += '<div class="phase-card"><div class="phase-title">Sin looks en ' + escapeHtml(monthLabel(mes)) + '</div>' +
-      '<p class="phase-text">' + (appData.outfits.length ? 'Programa un look para este mes y controla qu\u00E9 prendas usas.' : 'Crea primero un look en Mis looks para poder a\u00F1adirlo a la agenda.') + '</p></div>';
+    html += '<div class="phase-card"><div class="phase-title">Sin planes en ' + escapeHtml(monthLabel(mes)) + '</div>' +
+      '<p class="phase-text">' + (appData.outfits.length ? 'Pulsa un d\u00EDa del calendario o a\u00F1ade un look para planificarlo.' : 'Crea un look en Mis looks o planifica un evento; tambi\u00E9n puedes asignar un look m\u00E1s adelante.') + '</p></div>';
   } else {
-    html += '<div class="findings-list">';
+    html += '<h2 class="section-title">Planes de ' + escapeHtml(monthLabel(mes)) + '</h2><div class="findings-list">';
     entries.forEach(function (e) {
-      var o = findOutfit(e.outfit_id);
+      var o = e.outfit_id ? findOutfit(e.outfit_id) : null;
       var items = o ? (o.items || []).map(findGarment).filter(Boolean) : [];
-      html += '<div class="finding-card info"><div class="finding-head"><strong>' + escapeHtml(e.fecha) + (o ? ' \u00B7 ' + escapeHtml(o.nombre) : ' \u00B7 Look eliminado') + '</strong>' +
-        '<button class="icon-btn danger" data-del-agenda="' + escapeHtml(e.id) + '" title="Eliminar">\u00D7</button></div>' +
+      var repeated = false;
+      if (e.outfit_id) {
+        repeated = appData.outfitCalendar.some(function (other) {
+          if (other.id === e.id || other.outfit_id !== e.outfit_id || !other.fecha) return false;
+          var d1 = new Date(e.fecha + 'T00:00:00').getTime();
+          var d2 = new Date(other.fecha + 'T00:00:00').getTime();
+          var diff = Math.abs(d1 - d2) / 86400000;
+          return diff > 0 && diff <= 3;
+        });
+      }
+      html += '<div class="finding-card info"><div class="finding-head"><strong>' + escapeHtml(agendaDateLabel(e.fecha)) +
+        ' \u00B7 ' + (e.evento ? escapeHtml(e.evento) : (o ? escapeHtml(o.nombre) : (e.outfit_id ? 'Look eliminado' : 'Sin look asignado'))) + '</strong>' +
+        '<span class="finding-tools">' + (repeated ? '<span class="wish-badge descartada">Repetido en 3 d\u00EDas</span>' : '') +
+        '<button class="icon-btn" data-edit-agenda="' + escapeHtml(e.id) + '" title="Editar">\u270E</button>' +
+        '<button class="icon-btn danger" data-del-agenda="' + escapeHtml(e.id) + '" title="Eliminar">\u00D7</button></span></div>' +
+        (e.nota ? '<p>' + escapeHtml(e.nota) + '</p>' : '') +
         (items.length ? '<div class="look-thumbs">' + items.map(function (g) {
           var ref = firstRef(g);
           return '<div class="look-thumb" title="' + escapeHtml(g.nombre) + '">' +
             (ref ? '<img data-ref="' + escapeHtml(ref) + '" data-size="thumb" alt="' + escapeHtml(g.nombre) + '">' : '<span>?</span>') + '</div>';
         }).join('') + '</div>' : '') +
-        (e.nota ? '<p>' + escapeHtml(e.nota) + '</p>' : '') + '</div>';
+        '</div>';
     });
     html += '</div>';
+  }
+
+  var past = appData.outfitCalendar.filter(function (e) { return e.fecha && e.fecha <= todayKey; })
+    .sort(function (a, b) { return (b.fecha || '').localeCompare(a.fecha || ''); }).slice(0, 8);
+  if (past.length) {
+    html += '<h2 class="section-title">Historial de usos</h2><div class="findings-list">' + past.map(function (e) {
+      var o = e.outfit_id ? findOutfit(e.outfit_id) : null;
+      return '<div class="history-row"><strong>' + escapeHtml(e.fecha) + '</strong> \u00B7 ' +
+        (e.evento ? escapeHtml(e.evento) : (o ? escapeHtml(o.nombre) : (e.outfit_id ? 'Look eliminado' : 'Sin look'))) + '</div>';
+    }).join('') + '</div>';
   }
 
   if (appData.outfitCalendar.length) {
@@ -1560,17 +1921,20 @@ function renderAgenda() {
   fillThumbs(view);
 }
 
-function openAgendaModal() {
-  var options = appData.outfits.map(function (o) {
-    return '<option value="' + escapeHtml(o.id) + '">' + escapeHtml(o.nombre) + '</option>';
+function openAgendaModal(id, presetDate) {
+  var existing = id ? appData.outfitCalendar.filter(function (x) { return x.id === id; })[0] : null;
+  var lookOptions = '<option value="">Sin look asignado (solo evento / plan)</option>' + appData.outfits.map(function (o) {
+    return '<option value="' + escapeHtml(o.id) + '"' + (existing && existing.outfit_id === o.id ? ' selected' : '') + '>' + escapeHtml(o.nombre) + '</option>';
   }).join('');
+  var dateVal = existing ? existing.fecha : (presetDate || new Date().toISOString().slice(0, 10));
   var html = '<div class="modal" id="modalAgenda"><div class="modal-overlay" data-close="modalAgenda"></div>' +
-    '<div class="modal-panel"><div class="modal-header"><h2>A\u00F1adir a la agenda</h2>' +
+    '<div class="modal-panel"><div class="modal-header"><h2>' + (existing ? 'Editar en la agenda' : 'A\u00F1adir a la agenda') + '</h2>' +
     '<button class="modal-close" data-close="modalAgenda" aria-label="Cerrar">&#x2715;</button></div>' +
-    '<form id="agendaForm"><div class="form-group"><label for="inputAgendaLook">Look</label><select id="inputAgendaLook" class="form-select">' + options + '</select></div>' +
-    '<div class="form-group"><label for="inputAgendaFecha">Fecha</label><input type="date" id="inputAgendaFecha" value="' + new Date().toISOString().slice(0, 10) + '" required></div>' +
-    '<div class="form-group"><label for="inputAgendaNota">Nota</label><input type="text" id="inputAgendaNota" placeholder="Opcional"></div>' +
-    '<button type="submit" class="btn btn-primary btn-block">Guardar</button></form></div></div>';
+    '<form id="agendaForm"><div class="form-group"><label for="inputAgendaFecha">Fecha</label><input type="date" id="inputAgendaFecha" value="' + escapeHtml(dateVal) + '" required></div>' +
+    '<div class="form-group"><label for="inputAgendaLook">Look</label><select id="inputAgendaLook" class="form-select">' + lookOptions + '</select></div>' +
+    '<div class="form-group"><label for="inputAgendaEvento">Evento / viaje / plan</label><input type="text" id="inputAgendaEvento" placeholder="Ej: Viaje a Sevilla, cena, trabajo" value="' + escapeHtml(existing ? (existing.evento || '') : '') + '"></div>' +
+    '<div class="form-group"><label for="inputAgendaNota">Nota</label><input type="text" id="inputAgendaNota" placeholder="Opcional" value="' + escapeHtml(existing ? (existing.nota || '') : '') + '"></div>' +
+    '<button type="submit" class="btn btn-primary btn-block">' + (existing ? 'Guardar cambios' : 'Guardar') + '</button></form></div></div>';
   var host = document.getElementById('modalHost') || document.body;
   var temp = document.createElement('div');
   temp.innerHTML = html;
@@ -1586,12 +1950,17 @@ function openAgendaModal() {
   });
   el.querySelector('#agendaForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    appData.outfitCalendar.push({
-      id: uid('cal'), fecha: document.getElementById('inputAgendaFecha').value,
-      outfit_id: document.getElementById('inputAgendaLook').value,
+    var fecha = document.getElementById('inputAgendaFecha').value;
+    if (!fecha) { showToast('Elige una fecha'); return; }
+    var fields = {
+      fecha: fecha,
+      outfit_id: document.getElementById('inputAgendaLook').value || '',
+      evento: document.getElementById('inputAgendaEvento').value.trim(),
       nota: document.getElementById('inputAgendaNota').value.trim()
-    });
-    ui.agendaMes = document.getElementById('inputAgendaFecha').value.slice(0, 7);
+    };
+    if (existing) Object.assign(existing, fields);
+    else appData.outfitCalendar.push(Object.assign({ id: uid('cal') }, fields));
+    ui.agendaMes = fecha.slice(0, 7);
     el.remove();
     document.body.style.overflow = '';
     saveToSupabase().then(renderAgenda);
@@ -1919,8 +2288,35 @@ function bindGlobalEvents() {
     }
     if ((btn = t.closest('[data-insp-tab]'))) { ui.inspiracionTab = btn.dataset.inspTab; renderInspiracion(); return; }
     if ((btn = t.closest('[data-dismiss-finding]'))) {
-      appData.diagnosisDismissed.push(btn.dataset.dismissFinding);
+      if ((appData.diagnosisDismissed || []).indexOf(btn.dataset.dismissFinding) === -1) appData.diagnosisDismissed.push(btn.dataset.dismissFinding);
       saveToSupabase().then(renderInspiracion);
+      return;
+    }
+    if ((btn = t.closest('[data-reset-dismissed]'))) {
+      appData.diagnosisDismissed = [];
+      saveToSupabase().then(renderInspiracion);
+      showToast('Hallazgos restablecidos');
+      return;
+    }
+    if ((btn = t.closest('[data-refresh-diag]'))) {
+      var freshDiag = Rules.buildDiagnosis(appData);
+      ensureDiagnosisSnapshot(freshDiag, true);
+      showToast('Diagnóstico actualizado');
+      renderInspiracion();
+      return;
+    }
+    if ((btn = t.closest('#btnGoConfig'))) { switchView('config'); return; }
+    if ((btn = t.closest('[data-look-prefix]'))) {
+      var pref = (btn.dataset.lookPrefix || '').split(',').filter(function (x) { return !!x && !!findGarment(x); });
+      if (pref.length) openLookModal(null, pref);
+      return;
+    }
+    if ((btn = t.closest('[data-wish-estado]'))) {
+      setWishlistEstado(btn.dataset.wishId, btn.dataset.wishEstado);
+      return;
+    }
+    if ((btn = t.closest('[data-add-wish-wardrobe]'))) {
+      addWishToWardrobe(btn.dataset.addWishWardrobe);
       return;
     }
     if ((btn = t.closest('#btnNewWish'))) { openWishlistModal(null); return; }
@@ -1928,6 +2324,20 @@ function bindGlobalEvents() {
       var diag = Rules.buildDiagnosis(appData);
       var rec = Rules.buildGaps(appData, diag).recommendations[parseInt(btn.dataset.addGap, 10)];
       if (rec) openWishlistModal(null, rec);
+      return;
+    }
+    if ((btn = t.closest('[data-dismiss-gap]'))) {
+      var dg = Rules.buildDiagnosis(appData);
+      var dismissedRec = Rules.buildGaps(appData, dg).recommendations[parseInt(btn.dataset.dismissGap, 10)];
+      if (dismissedRec) {
+        var copyRec = Object.assign({}, dismissedRec, {
+          id: uid('w'), estado: 'descartada', descartada_at: new Date().toISOString(), created_at: new Date().toISOString()
+        });
+        copyRec.garment_ids = (dismissedRec.garment_ids || []).slice();
+        appData.wishlist.push(copyRec);
+        saveToSupabase().then(renderInspiracion);
+        showToast('Recomendaci\u00F3n descartada');
+      }
       return;
     }
     if ((btn = t.closest('[data-edit-wish]'))) { openWishlistModal(btn.dataset.editWish); return; }
@@ -1951,7 +2361,9 @@ function bindGlobalEvents() {
     }
     if ((btn = t.closest('#btnPrevMonth'))) { ui.agendaMes = shiftMonth(ui.agendaMes, -1); renderAgenda(); return; }
     if ((btn = t.closest('#btnNextMonth'))) { ui.agendaMes = shiftMonth(ui.agendaMes, 1); renderAgenda(); return; }
-    if ((btn = t.closest('#btnNewAgenda'))) { openAgendaModal(); return; }
+    if ((btn = t.closest('#btnNewAgenda'))) { openAgendaModal(null); return; }
+    if ((btn = t.closest('[data-agenda-day]'))) { openAgendaModal(null, btn.dataset.agendaDay); return; }
+    if ((btn = t.closest('[data-edit-agenda]'))) { openAgendaModal(btn.dataset.editAgenda); return; }
     if ((btn = t.closest('[data-del-agenda]'))) {
       var cid = btn.dataset.delAgenda;
       showConfirm('\u00BF Eliminar este registro de la agenda?', function () {
@@ -2024,6 +2436,9 @@ function bindGlobalEvents() {
     if (e.target.id === 'fileInputProfileInsp' && e.target.files && e.target.files.length) {
       storeProfileInspirationFiles(e.target.files);
       e.target.value = '';
+    } else if (e.target.id === 'inputStyleProfileText') {
+      appData.stylePreferences.profileText = e.target.value.trim();
+      saveToSupabase().then(function () { showToast('Perfil guardado'); });
     }
   });
 }

@@ -495,7 +495,9 @@ var Rules = (function () {
     var garments = state.garments || [];
     var outfits = state.outfits || [];
     var feedback = state.outfitFeedback || [];
+    var prefs = state.stylePreferences || {};
     var usage = buildUsage(state);
+    var stats = computeFeedbackStats(state);
     var counts = {
       categoria: countBy(garments, 'categoria'),
       color: countBy(garments.map(function (g) { return { color: g.colorPrincipal ? g.colorPrincipal.id : null }; }), 'color'),
@@ -510,54 +512,89 @@ var Rules = (function () {
     var orphans = garments.filter(function (g) { return !usage[g.id]; });
     var classified = garments.filter(function (g) { return !!g.categoria; });
     var findings = [];
-    var fid = 1;
-    function add(tipo, nivel, titulo, detalle, ids, oids) {
+    var neutralCount = 0;
+    var strengths = [];
+    function add(tipo, nivel, titulo, detalle, ids, oids, key) {
       findings.push({
-        id: 'd' + (fid++), tipo: tipo, nivel: nivel, titulo: titulo, detalle: detalle,
+        id: 'd_' + (key || (tipo + '_' + (findings.length + 1))),
+        tipo: tipo, nivel: nivel, titulo: titulo, detalle: detalle,
         garment_ids: ids || [], outfit_ids: oids || [], descartado: false
       });
     }
+    function addStrength(titulo, detalle) {
+      strengths.push({ titulo: titulo, detalle: detalle });
+    }
 
     if (classified.length < 3) {
-      add('datos', 'info', 'A\u00FAn hay pocos datos', 'Completa la ficha de tus prendas para obtener un diagn\u00F3stico \u00FAtil.', [], []);
+      add('datos', 'info', 'Aún hay pocos datos', 'Completa la ficha de tus prendas para obtener un diagnóstico útil.', [], [], 'pocos_datos');
+      addStrength('Primer paso', 'Clasifica al menos 3 prendas para empezar a obtener conclusiones fiables.');
     } else {
       var core = ['superior', 'inferior', 'calzado'];
       for (var c = 0; c < core.length; c++) {
         if (!counts.categoria[core[c]]) {
-          add('carencia', 'alerta', 'Falta ' + core[c], 'No tienes ninguna prenda clasificada como ' + core[c] + '.', [], []);
+          add('carencia', 'alerta', 'Falta ' + core[c], 'No tienes ninguna prenda clasificada como ' + core[c] + '.', [], [], 'falta_' + core[c]);
         }
       }
-      var seasons = ['primavera', 'verano', 'oto\u00F1o', 'invierno'];
+      var seasons = ['primavera', 'verano', 'otoño', 'invierno'];
+      var coveredSeasons = 0;
       for (var s = 0; s < seasons.length; s++) {
-        if (!counts.temporada[seasons[s]] && !counts.temporada['todo el a\u00F1o']) {
-          add('temporada', 'alerta', 'Sin prendas para ' + seasons[s], 'Ninguna prenda declarada para ' + seasons[s] + '.', [], []);
+        if (!counts.temporada[seasons[s]] && !counts.temporada['todo el año']) {
+          add('temporada', 'alerta', 'Sin prendas para ' + seasons[s], 'Ninguna prenda declarada para ' + seasons[s] + '.', [], [], 'temporada_' + seasons[s]);
+        } else {
+          coveredSeasons++;
         }
       }
       if (orphans.length) {
-        add('uso', 'oportunidad', orphans.length + ' prendas sin usar', 'No aparecen en ning\u00FAn look guardado ni en la agenda.',
-          orphans.slice(0, 12).map(function (g) { return g.id; }), []);
+        add('uso', 'oportunidad', orphans.length + ' prendas sin usar', 'No aparecen en ningún look guardado ni en la agenda.', orphans.slice(0, 12).map(function (g) { return g.id; }), [], 'prendas_sin_usar');
       }
       var colorKeys = Object.keys(counts.color);
       if (colorKeys.length && colorKeys.length < 3) {
-        add('color', 'info', 'Paleta reducida', 'Solo ' + colorKeys.length + ' color(es) declarados en el armario.', [], []);
+        add('color', 'info', 'Paleta reducida', 'Solo ' + colorKeys.length + ' color(es) declarados en el armario.', [], [], 'paleta_reducida');
       }
-      var neutros = 0;
-      for (var g2 = 0; g2 < classified.length; g2++) if (isNeutral(classified[g2])) neutros++;
-      if (classified.length >= 8 && neutros / classified.length > 0.85) {
-        add('color', 'info', 'Armario muy neutro', (Math.round(neutros / classified.length * 100)) + '% de prendas son neutras; un acento ampliar\u00EDa combinaciones.', [], []);
+      for (var g2 = 0; g2 < classified.length; g2++) if (isNeutral(classified[g2])) neutralCount++;
+      if (classified.length >= 8 && neutralCount / classified.length > 0.85) {
+        add('color', 'info', 'Armario muy neutro', Math.round(neutralCount / classified.length * 100) + '% de prendas son neutras; un acento ampliaría combinaciones.', [], [], 'armario_neutro');
       }
       if (outfits.length === 0) {
-        add('habitos', 'info', 'Sin looks guardados', 'Guarda looks para analizar tus h\u00E1bitos y oportunidades reales.', [], []);
+        add('habitos', 'info', 'Sin looks guardados', 'Guarda looks para analizar tus hábitos y oportunidades reales.', [], [], 'sin_looks');
       } else {
         var mainSlots = 0;
         for (var u = 0; u < outfits.length; u++) if ((outfits[u].items || []).length >= 3) mainSlots++;
         if (mainSlots / outfits.length < 0.5) {
-          add('habitos', 'info', 'Looks incompletos', 'M\u00E1s de la mitad de tus looks tienen menos de 3 prendas.', [], outfits.slice(0, 8).map(function (x) { return x.id; }));
+          add('habitos', 'info', 'Looks incompletos', 'Más de la mitad de tus looks tienen menos de 3 prendas.', [], outfits.slice(0, 8).map(function (x) { return x.id; }), 'looks_incompletos');
         }
       }
       if (feedback.length === 0) {
-        add('feedback', 'info', 'Sin valoraciones', 'Valora tus looks para que el motor ajuste colores y combinaciones.', [], []);
+        add('feedback', 'info', 'Sin valoraciones', 'Valora tus looks para que el motor ajuste colores y combinaciones.', [], [], 'sin_valoraciones');
       }
+
+      var topCount = counts.categoria.superior || 0;
+      var bottomCount = counts.categoria.inferior || 0;
+      var shoeCount = counts.categoria.calzado || 0;
+      if (topCount >= 5 && bottomCount >= 1 && topCount >= bottomCount * 3) {
+        add('equilibrio', 'info', 'Muchas partes superiores para pocos inferiores', 'Tienes ' + topCount + ' superiores y solo ' + bottomCount + ' inferiores; algunos superiores pueden quedarse sin pareja.', [], [], 'ratio_superior_inferior');
+      } else if (bottomCount >= 5 && topCount >= 1 && bottomCount >= topCount * 3) {
+        add('equilibrio', 'info', 'Muchos inferiores para pocos superiores', 'Tienes ' + bottomCount + ' inferiores y solo ' + topCount + ' superiores; algunos inferiores pueden quedarse sin pareja.', [], [], 'ratio_inferior_superior');
+      }
+      if (shoeCount === 1 && classified.length >= 6) {
+        add('equilibrio', 'info', 'Un único par de calzado', 'Todas tus combinaciones dependen del mismo calzado; añadir otro par multiplicaría tus opciones reales.', [], [], 'poco_calzado');
+      }
+
+      var groups = {};
+      for (var dg = 0; dg < classified.length; dg++) {
+        var dgar = classified[dg];
+        var dkey = (dgar.categoria || '') + '|' + (dgar.colorPrincipal ? dgar.colorPrincipal.id : 'sin_color');
+        if (!groups[dkey]) groups[dkey] = [];
+        groups[dkey].push(dgar);
+      }
+      var dupIds = [];
+      Object.keys(groups).forEach(function (k) {
+        if (groups[k].length >= 3) groups[k].slice(0, 4).forEach(function (g) { dupIds.push(g.id); });
+      });
+      if (dupIds.length) {
+        add('variedad', 'info', 'Prendas muy similares', 'Hay grupos de 3 o más prendas de la misma categoría y color. Revisa si aportan funciones distintas (tejido, corte, formalidad) o si son redundantes.', dupIds.slice(0, 8), [], 'prendas_similares');
+      }
+
       var usedPairs = {};
       for (var oi = 0; oi < outfits.length; oi++) {
         var its = outfits[oi].items || [];
@@ -581,9 +618,121 @@ var Rules = (function () {
         }
       }
       for (var up = 0; up < unusedPairs.length; up++) {
-        add('oportunidad', 'oportunidad', 'Combinaci\u00F3n sin probar', unusedPairs[up].label + ': compatible por temporada y color, a\u00FAn no usada junta.', unusedPairs[up].ids, []);
+        var pairKey = 'combo_' + unusedPairs[up].ids.slice().sort().join('_');
+        add('oportunidad', 'oportunidad', 'Combinación sin probar', unusedPairs[up].label + ': compatible por temporada y color, aún no usada junta.', unusedPairs[up].ids, [], pairKey);
+      }
+
+      if (['superior', 'inferior', 'calzado'].every(function (k) { return !!counts.categoria[k]; })) {
+        addStrength('Estructura base completa', 'Tienes superiores, inferiores y calzado para construir looks completos.');
+      }
+      if (counts.categoria.abrigo) {
+        addStrength('Capas exteriores', 'Tu armario incluye ' + counts.categoria.abrigo + ' prenda(s) de abrigo o chaqueta para completar capas.');
+      }
+      if (colorKeys.length >= 4) {
+        addStrength('Variedad cromática', 'Hay ' + colorKeys.length + ' colores distintos declarados; combina neutros con acentos.');
+      }
+      if (neutralCount > 0 && classified.length && neutralCount / classified.length >= 0.3 && neutralCount / classified.length <= 0.8) {
+        addStrength('Base neutra combinable', Math.round(neutralCount / classified.length * 100) + '% de prendas neutras, una proporción versátil.');
+      }
+      if (coveredSeasons === 4) {
+        addStrength('Cobertura de temporadas', 'Hay prendas declaradas para las cuatro estaciones o para todo el año.');
+      }
+      if (Object.keys(counts.tejido).length >= 3) {
+        addStrength('Variedad de tejidos', 'Se han declarado ' + Object.keys(counts.tejido).length + ' tejidos distintos.');
+      }
+      if (outfits.length) {
+        var topOcc = Object.keys(occasions).sort(function (a, b) { return occasions[b] - occasions[a]; })[0];
+        addStrength('Hábitos registrados', outfits.length + ' look(s) guardado(s)' + (topOcc ? ', con predominio de ' + topOcc : '') + '.');
+      }
+      var positiveFeedback = feedback.filter(function (f) { return (FEEDBACK_VALUES[f.valoracion] || 0) > 0; }).length;
+      if (positiveFeedback) {
+        addStrength('Valoraciones positivas', positiveFeedback + ' de ' + feedback.length + ' valoraciones son positivas.');
+      }
+      if (classified.length && orphans.length / classified.length <= 0.3) {
+        addStrength('Buen aprovechamiento', 'La mayoría de tus prendas clasificadas aparecen en algún look o en la agenda.');
+      }
+      var topUsed = Object.keys(usage).sort(function (a, b) { return usage[b] - usage[a]; })[0];
+      if (topUsed) {
+        for (var tg = 0; tg < garments.length; tg++) {
+          if (garments[tg].id === topUsed) {
+            addStrength('Prenda clave', garments[tg].nombre + ' es la prenda que más aparece en tus combinaciones y la agenda.');
+            break;
+          }
+        }
       }
     }
+    var dressCount = counts.categoria.vestido || 0;
+    var coatCount = counts.categoria.abrigo || 0;
+    var topC = counts.categoria.superior || 0;
+    var bottomC = counts.categoria.inferior || 0;
+    var shoeC = counts.categoria.calzado || 0;
+    var theoreticalCombinations = 0;
+    if (shoeC > 0) {
+      var layerFactor = 1 + Math.min(2, coatCount);
+      theoreticalCombinations = (topC * bottomC + dressCount) * shoeC * layerFactor;
+    }
+
+    var underused = [];
+    var lowUse = classified.filter(function (g) { return (usage[g.id] || 0) > 0 && (usage[g.id] || 0) <= 1; })
+      .sort(function (a, b) { return (usage[a.id] || 0) - (usage[b.id] || 0); });
+    var candidates = orphans.concat(lowUse);
+    for (var uu = 0; uu < candidates.length && underused.length < 6; uu++) {
+      var ug = candidates[uu];
+      var partners = [];
+      for (var pp = 0; pp < classified.length; pp++) {
+        var pg = classified[pp];
+        if (pg.id === ug.id || pg.categoria === ug.categoria) continue;
+        if (!seasonMatch(ug, pg)) continue;
+        var un = isNeutral(ug), pn = isNeutral(pg);
+        if (un || pn) partners.push({ id: pg.id, nombre: pg.nombre, categoria: pg.categoria });
+      }
+      var useCount = usage[ug.id] || 0;
+      var prefInfo = garmentPreference(ug, prefs, stats);
+      var reason = '';
+      if (prefInfo.score < -1) reason = 'Choca con tus preferencias declaradas o valoraciones; valora si merece la pena conservarla.';
+      else if (!partners.length) reason = 'No se han encontrado parejas compatibles por color y temporada.';
+      else if (useCount === 0) reason = 'Aún no forma parte de ningún look guardado ni de la agenda.';
+      else reason = 'Se usa poco en tus looks y en la agenda.';
+      underused.push({
+        garment_id: ug.id, nombre: ug.nombre, categoria: ug.categoria,
+        usage: useCount, reason: reason,
+        partners: partners.slice(0, 4), total_partners: partners.length
+      });
+    }
+
+    var resumen;
+    if (classified.length < 3) {
+      resumen = 'Aún no hay suficientes prendas clasificadas para un diagnóstico fiable. Clasifica tus prendas y añade looks para empezar.';
+    } else {
+      resumen = 'Tu armario tiene ' + classified.length + ' prenda(s) clasificada(s), ' + outfits.length + ' look(s) guardado(s) y ' + orphans.length + ' prenda(s) sin usar. ' +
+        (strengths.length ? 'Destaca: ' + strengths.slice(0, 2).map(function (s) { return s.titulo.toLowerCase(); }).join(' y ') + '.' : '');
+    }
+
+    var plan = [];
+    if (classified.length < 3) {
+      plan.push({ tipo: 'datos', titulo: 'Completa tu armario', detalle: 'Clasifica al menos 3 prendas (categoría, color y temporada) y guarda un par de looks para obtener un diagnóstico fiable.' });
+    } else {
+      for (var pl = 0; pl < Math.min(3, underused.length); pl++) {
+        var uPlan = underused[pl];
+        if (uPlan.reason && uPlan.reason.indexOf('Choca con tus preferencias') === 0) {
+          plan.push({ tipo: 'sin_comprar', titulo: 'Decide si conservar ' + uPlan.nombre, detalle: uPlan.reason, garment_id: uPlan.garment_id });
+          continue;
+        }
+        var partnerText = uPlan.partners.length ? ' Combínala con ' + uPlan.partners.slice(0, 2).map(function (p) { return p.nombre; }).join(' o ') + '.' : ' Revisa su categoría o etiquetas para encontrar pareja.';
+        plan.push({ tipo: 'sin_comprar', titulo: 'Pon en uso ' + uPlan.nombre, detalle: 'Aparece en pocos looks o en ninguno.' + partnerText, garment_id: uPlan.garment_id });
+      }
+      var opps = findings.filter(function (f) { return f.tipo === 'oportunidad' && f.id.indexOf('d_combo_') === 0; });
+      for (var po = 0; po < Math.min(2, opps.length); po++) {
+        plan.push({ tipo: 'sin_comprar', titulo: 'Prueba ' + opps[po].titulo.toLowerCase(), detalle: opps[po].detalle, garment_ids: opps[po].garment_ids });
+      }
+      if (!orphans.length && outfits.length === 0) {
+        plan.push({ tipo: 'sin_comprar', titulo: 'Guarda tu primer look', detalle: 'Crea un look con prendas que ya tienes para empezar a registrar tus hábitos y valoraciones.' });
+      }
+      if (!plan.length) {
+        plan.push({ tipo: 'sin_comprar', titulo: 'Amplía tus combinaciones', detalle: 'Tu armario ya se está usando bien; prueba el estilista para generar alternativas sin comprar.' });
+      }
+    }
+
     return {
       fecha: new Date().toISOString(),
       totalPrendas: garments.length,
@@ -591,64 +740,209 @@ var Rules = (function () {
       totalLooks: outfits.length,
       totalValoraciones: feedback.length,
       prendasSinUsar: orphans.length,
+      potentialCombinations: theoreticalCombinations,
       counts: counts,
       occasions: occasions,
       findings: findings,
-      aviso: 'Diagn\u00F3stico basado en reglas y tus datos reales, sin IA.'
+      fortalezas: strengths,
+      underused: underused,
+      plan: plan,
+      resumen: resumen,
+      aviso: 'Diagnóstico basado en reglas y tus datos reales, sin IA.'
     };
   }
 
   function buildGaps(state, diagnosis) {
     diagnosis = diagnosis || buildDiagnosis(state);
     var wishlist = state.wishlist || [];
-    var counts = diagnosis.counts;
+    var garments = state.garments || [];
+    var prefs = state.stylePreferences || {};
+    var counts = diagnosis.counts || {};
+    var catCounts = counts.categoria || {};
+    var classified = garments.filter(function (g) { return !!g.categoria; });
     var recommendations = [];
+    var discardedCats = {};
+    for (var dw = 0; dw < wishlist.length; dw++) {
+      if (wishlist[dw].estado === 'descartada' && wishlist[dw].categoria) {
+        discardedCats[wishlist[dw].categoria] = (discardedCats[wishlist[dw].categoria] || 0) + 1;
+      }
+    }
     function already(key) {
       for (var i = 0; i < wishlist.length; i++) {
-        if (wishlist[i].estado !== 'descartada' && wishlist[i].clave === key) return true;
+        if (wishlist[i].clave === key) return true;
       }
       return false;
     }
-    function add(key, descripcion, categoria, prioridad, justificacion, ids) {
+    function nameList(ids, max) {
+      var names = [];
+      for (var i = 0; i < (ids || []).length && names.length < (max || 4); i++) {
+        for (var j = 0; j < garments.length; j++) {
+          if (garments[j].id === ids[i]) { names.push(garments[j].nombre); break; }
+        }
+      }
+      return names.join(', ');
+    }
+    function add(key, descripcion, categoria, prioridad, justificacion, ids, extra) {
       if (already(key)) return;
+      extra = extra || {};
+      if (prioridad !== 'imprescindible' && (discardedCats[categoria] || 0) >= 2) return;
       recommendations.push({
         clave: key, descripcion: descripcion, categoria: categoria,
         prioridad: prioridad, justificacion: justificacion,
         garment_ids: ids || [], estado: 'pendiente', origen: 'reglas',
+        tipo: extra.tipo || 'funcional',
+        combinaciones_estimadas: extra.combinaciones_estimadas || 0,
+        ejemplos: extra.ejemplos || [],
         created_at: new Date().toISOString()
       });
     }
-    var core = [
-      { cat: 'superior', label: 'superior vers\u00E1til en color neutro' },
-      { cat: 'inferior', label: 'inferior vers\u00E1til que combine con tus superiores' },
-      { cat: 'calzado', label: 'par de calzado neutro' }
-    ];
-    for (var i = 0; i < core.length; i++) {
-      if (!counts.categoria[core[i].cat]) {
-        add('core_' + core[i].cat, 'A\u00F1adir ' + core[i].label, core[i].cat, 'imprescindible',
-          'No hay ninguna prenda de esta categor\u00EDa en el armario.', []);
+
+    var tops = garments.filter(function (g) { return g.categoria === 'superior'; });
+    var bottoms = garments.filter(function (g) { return g.categoria === 'inferior'; });
+    var shoes = garments.filter(function (g) { return g.categoria === 'calzado'; });
+    var coats = garments.filter(function (g) { return g.categoria === 'abrigo'; });
+
+    if (!catCounts.superior) {
+      var cSup = bottoms.concat(shoes).slice(0, 6).map(function (g) { return g.id; });
+      add('core_superior', 'Añadir una camisa o jersey versátil en color neutro', 'superior', 'imprescindible',
+        'No hay prendas superiores clasificadas.' + (cSup.length ? ' Permitiría combinar ' + nameList(cSup, 4) + '.' : ''),
+        cSup, { tipo: 'funcional', combinaciones_estimadas: bottoms.length * shoes.length });
+    }
+    if (!catCounts.inferior) {
+      var cInf = tops.concat(shoes).slice(0, 6).map(function (g) { return g.id; });
+      add('core_inferior', 'Añadir un pantalón o falda versátil en color neutro que combine con tus superiores', 'inferior', 'imprescindible',
+        'No hay prendas inferiores clasificadas.' + (cInf.length ? ' Combinaría con ' + nameList(cInf, 4) + '.' : ''),
+        cInf, { tipo: 'funcional', combinaciones_estimadas: tops.length * shoes.length });
+    }
+    if (!catCounts.calzado) {
+      var cSho = tops.concat(bottoms).slice(0, 6).map(function (g) { return g.id; });
+      add('core_calzado', 'Añadir un par de calzado neutro', 'calzado', 'imprescindible',
+        'No hay calzado clasificado, así que no se pueden cerrar looks completos.' + (cSho.length ? ' Combina con ' + nameList(cSho, 4) + '.' : ''),
+        cSho, { tipo: 'funcional', combinaciones_estimadas: tops.length * bottoms.length });
+    }
+
+    if (tops.length >= bottoms.length * 2 && bottoms.length >= 1) {
+      var topIds = tops.slice(0, 6).map(function (g) { return g.id; });
+      add('ratio_inferior', 'Añadir un pantalón o falda neutro que combine con tus superiores', 'inferior', 'muy recomendable',
+        'Tienes ' + tops.length + ' prendas superiores y solo ' + bottoms.length + ' inferiores. Un inferior versátil combinaría con ' + nameList(topIds, 4) + ' entre otras.',
+        topIds, { tipo: 'funcional', combinaciones_estimadas: tops.length });
+    } else if (bottoms.length >= tops.length * 2 && tops.length >= 1) {
+      var bottomIds = bottoms.slice(0, 6).map(function (g) { return g.id; });
+      add('ratio_superior', 'Añadir una camisa o jersey versátil que combine con tus inferiores', 'superior', 'muy recomendable',
+        'Tienes ' + bottoms.length + ' prendas inferiores y solo ' + tops.length + ' superiores. Un superior versátil combinaría con ' + nameList(bottomIds, 4) + ' entre otras.',
+        bottomIds, { tipo: 'funcional', combinaciones_estimadas: bottoms.length });
+    }
+
+    if (!coats.length && classified.length >= 3) {
+      var outerIds = classified.filter(function (g) { return ['superior', 'inferior', 'vestido'].indexOf(g.categoria) !== -1; }).slice(0, 6).map(function (g) { return g.id; });
+      if (outerIds.length) {
+        add('capa_exterior', 'Añadir una chaqueta o capa intermedia en tono neutro', 'abrigo', 'muy recomendable',
+          'No tienes capas exteriores. Una chaqueta versátil aportaría una capa intermedia y combinaría con ' + nameList(outerIds, 4) + '.',
+          outerIds, { tipo: 'estilistica', combinaciones_estimadas: outerIds.length });
       }
     }
-    var seasons = ['invierno', 'oto\u00F1o', 'primavera', 'verano'];
+
+    var seasons = ['primavera', 'verano', 'otoño', 'invierno'];
     for (var s = 0; s < seasons.length; s++) {
-      if (!counts.temporada[seasons[s]] && !counts.temporada['todo el a\u00F1o']) {
-        add('season_' + seasons[s], 'Prenda b\u00E1sica para ' + seasons[s], 'superior', 'muy recomendable',
-          'Sin cobertura declarada para ' + seasons[s] + '.', []);
+      if (!counts.temporada[seasons[s]] && !counts.temporada['todo el año']) {
+        var sIds = classified.filter(function (g) { return isNeutral(g); }).slice(0, 5).map(function (g) { return g.id; });
+        add('season_' + seasons[s], 'Prenda básica para ' + seasons[s], 'superior', 'muy recomendable',
+          'Sin cobertura declarada para ' + seasons[s] + '.' + (sIds.length ? ' Encajaría con tus neutros ' + nameList(sIds, 3) + '.' : ''),
+          sIds, { tipo: 'funcional', combinaciones_estimadas: sIds.length });
       }
     }
-    var colorKeys = Object.keys(counts.color);
-    if (diagnosis.clasificadas >= 8 && colorKeys.length < 3) {
-      add('color_accent', 'Prenda de acento en un color que te guste', 'accesorio', 'interesante',
-        'Tu armario tiene poca variedad de colores declarados.', []);
-    }
-    var occ = ['trabajo', 'formal', 'deporte'];
-    for (var o = 0; o < occ.length; o++) {
-      if (!diagnosis.occasions[occ[o]] && state.stylePreferences && (state.stylePreferences.likedStyles || []).length) {
-        add('occ_' + occ[o], 'Prenda que permita un look de ' + occ[o], 'superior', 'interesante',
-          'A\u00FAn no tienes looks guardados para ' + occ[o] + '.', []);
+
+    var colorKeys = Object.keys(counts.color || {});
+    var nonNeutral = colorKeys.filter(function (id) {
+      var c = COLORES.filter(function (x) { return x.id === id; })[0];
+      return c && !c.neutro;
+    });
+    if (diagnosis.clasificadas >= 5 && nonNeutral.length === 0) {
+      var dislikedC = prefs.dislikedColors || [];
+      var likedC = prefs.likedColors || [];
+      var chosen = null;
+      for (var lc = 0; lc < likedC.length && !chosen; lc++) {
+        if (colorKeys.indexOf(likedC[lc]) === -1 && dislikedC.indexOf(likedC[lc]) === -1) {
+          chosen = COLORES.filter(function (x) { return x.id === likedC[lc]; })[0] || null;
+        }
+      }
+      if (!chosen) {
+        chosen = COLORES.filter(function (x) { return !x.neutro && colorKeys.indexOf(x.id) === -1 && dislikedC.indexOf(x.id) === -1; })[0] || null;
+      }
+      if (chosen) {
+        var neutralIds = classified.filter(function (g) { return isNeutral(g); }).slice(0, 5).map(function (g) { return g.id; });
+        add('color_acento_' + chosen.id, 'Añadir una prenda de acento en tono ' + chosen.nombre, 'superior', 'interesante',
+          'Tu armario usa solo colores neutros o casi. Un acento en ' + chosen.nombre + ' combinaría con ' + (nameList(neutralIds, 3) || 'tus prendas neutras') + ' y ampliaría las combinaciones.',
+          neutralIds, { tipo: 'estilistica', combinaciones_estimadas: neutralIds.length });
       }
     }
-    return { recommendations: recommendations, opportunities: diagnosis.findings.filter(function (f) { return f.tipo === 'oportunidad'; }) };
+
+    var occDefs = [
+      { id: 'trabajo', styles: ['formal', 'clásico', 'smart casual', 'minimalista'], categoria: 'abrigo', desc: 'Añadir una chaqueta o blazer que permita completar looks de trabajo' },
+      { id: 'formal', styles: ['formal', 'clásico'], categoria: 'calzado', desc: 'Añadir un calzado que permita looks formales' },
+      { id: 'deporte', styles: ['deportivo', 'casual'], categoria: 'calzado', desc: 'Añadir calzado deportivo para looks de deporte' },
+      { id: 'fiesta', styles: ['urbano', 'bohemio', 'formal', 'clásico'], categoria: 'vestido', desc: 'Añadir una prenda que permita looks de fiesta' },
+      { id: 'viaje', styles: ['casual', 'deportivo', 'minimalista', 'urbano'], categoria: 'superior', desc: 'Añadir una prenda versátil para looks de viaje' }
+    ];
+    var occAdded = 0;
+    for (var od = 0; od < occDefs.length && occAdded < 2; od++) {
+      var def = occDefs[od];
+      if (diagnosis.occasions && diagnosis.occasions[def.id]) continue;
+      var hasStyles = classified.some(function (g) {
+        return (g.estilos || []).some(function (st) { return def.styles.indexOf(st) !== -1; });
+      });
+      var liked = (prefs.likedStyles || []).some(function (st) { return def.styles.indexOf(st) !== -1; });
+      if (!hasStyles && !liked) continue;
+      var occIds = classified.filter(function (g) {
+        return (g.estilos || []).some(function (st) { return def.styles.indexOf(st) !== -1; });
+      }).slice(0, 5).map(function (g) { return g.id; });
+      add('occ_' + def.id, def.desc, def.categoria, 'interesante',
+        'Aún no tienes looks guardados para ' + def.id + '.' + (occIds.length ? ' Encajaría con ' + nameList(occIds, 3) + '.' : ''),
+        occIds, { tipo: 'estilistica', combinaciones_estimadas: occIds.length });
+      occAdded++;
+    }
+
+    var trendsUsed = 0;
+    (state.tendencias || []).forEach(function (t) {
+      if (trendsUsed >= 2) return;
+      var text = ((t.titulo || '') + ' ' + (t.notas || '')).toLowerCase();
+      var dislikedColors = prefs.dislikedColors || [];
+      var matchedColor = null;
+      for (var ci = 0; ci < COLORES.length && !matchedColor; ci++) {
+        var col = COLORES[ci];
+        if (dislikedColors.indexOf(col.id) !== -1) continue;
+        if ((counts.color || {})[col.id]) continue;
+        if (text.indexOf(col.nombre.toLowerCase()) !== -1) matchedColor = col;
+      }
+      if (matchedColor) {
+        var tIds = classified.filter(function (g) { return matchedColor.neutro ? true : isNeutral(g); }).slice(0, 5).map(function (g) { return g.id; });
+        add('trend_' + t.id + '_' + matchedColor.id, 'Añadir una prenda en tono ' + matchedColor.nombre + ' inspirada en «' + t.titulo + '»', matchedColor.neutro ? 'superior' : 'accesorio', 'tendencia',
+          'Referencia de tendencia (' + (t.medio || 'sin medio') + (t.fecha ? ', ' + t.fecha : '') + '): propone el tono ' + matchedColor.nombre + ', que aún no está en tu armario.' + (tIds.length ? ' Combinaría con ' + nameList(tIds, 3) + '.' : ''),
+          tIds, { tipo: 'tendencia', combinaciones_estimadas: tIds.length });
+        trendsUsed++;
+        return;
+      }
+      var dislikedStyles = prefs.dislikedStyles || [];
+      var matchedStyle = null;
+      for (var si = 0; si < ESTILOS.length && !matchedStyle; si++) {
+        var sty = ESTILOS[si];
+        if (dislikedStyles.indexOf(sty) !== -1) continue;
+        if ((counts.estilo || {})[sty]) continue;
+        if (text.indexOf(sty) !== -1) matchedStyle = sty;
+      }
+      if (matchedStyle) {
+        add('trendstyle_' + t.id + '_' + matchedStyle, 'Añadir una prenda de estilo ' + matchedStyle + ' inspirada en «' + t.titulo + '»', 'superior', 'tendencia',
+          'Referencia de tendencia (' + (t.medio || 'sin medio') + (t.fecha ? ', ' + t.fecha : '') + '): el estilo ' + matchedStyle + ' todavía no está representado en tu armario.',
+          [], { tipo: 'tendencia', combinaciones_estimadas: 0 });
+        trendsUsed++;
+      }
+    });
+
+    return {
+      recommendations: recommendations,
+      opportunities: diagnosis.findings.filter(function (f) { return f.tipo === 'oportunidad'; }),
+      underused: diagnosis.underused || []
+    };
   }
 
   return {
