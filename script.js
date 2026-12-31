@@ -5,7 +5,7 @@ var ADMIN_EMAIL = 'roca.jlr@gmail.com';
 var DATA_VERSION = 1;
 
 var VIEWS = {
-  armario: { title: 'Mi armario', phase: 'FASE 2 y FASE 3', text: 'Importaci\u00F3n del \u00E1lbum ROPA, deduplicaci\u00F3n local y fichas de prendas.' },
+  armario: { title: 'Mi armario' },
   looks: { title: 'Mis looks', phase: 'FASE 5', text: 'Composici\u00F3n y guardado de conjuntos con tus prendas reales.' },
   estilista: { title: 'Mi estilista', phase: 'FASE 6 y FASE 7', text: 'Motor de reglas locales, \u00ABNo s\u00E9 qu\u00E9 ponerme\u00BB y aprendizaje por valoraciones.' },
   inspiracion: { title: 'Inspiraci\u00F3n', phase: 'FASE 8', text: 'Referencias manuales, Wardrobe Diagnosis y Wardrobe Gaps.' },
@@ -19,6 +19,10 @@ var currentUserEmail = null;
 var appData = createEmptyData();
 var currentView = 'armario';
 var lastSavedAt = null;
+var reviewQueue = [];
+var importBusy = false;
+var importProgress = '';
+var garmentThumbUrls = {};
 
 function createEmptyData() {
   return {
@@ -203,8 +207,310 @@ function loadData() {
   });
 }
 
+function newGarmentId() {
+  return 'g_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+}
+
+function allImages() {
+  var out = [];
+  for (var i = 0; i < appData.garments.length; i++) {
+    var g = appData.garments[i];
+    var imgs = g.images || [];
+    for (var j = 0; j < imgs.length; j++) {
+      out.push({ garment: g, image: imgs[j] });
+    }
+  }
+  return out;
+}
+
+function formatDate(iso) {
+  if (!iso) return 'Nunca';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return 'Nunca';
+  return d.toLocaleString('es-ES');
+}
+
+function setImportProgress(text, busy) {
+  importProgress = text || '';
+  importBusy = busy === undefined ? importBusy : busy;
+  if (currentView === 'armario') renderArmario();
+}
+
+function processOneFile(file) {
+  return PhotoHash.sha256(file).then(function (ref) {
+    var existing = allImages();
+    for (var i = 0; i < existing.length; i++) {
+      if (existing[i].image.photo_ref === ref) return { type: 'dup' };
+    }
+    return PhotoHash.analyze(file).then(function (info) {
+      var best = null;
+      var bestDist = 65;
+      for (var k = 0; k < existing.length; k++) {
+        var dist = PhotoHash.hamming(info.phash, existing[k].image.phash);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = existing[k];
+        }
+      }
+      if (bestDist <= 5) return { type: 'dup' };
+
+      var imageObj = {
+        photo_ref: ref,
+        phash: info.phash,
+        palette: info.palette,
+        width: info.width,
+        height: info.height
+      };
+      return PhotoStore.put(ref, 'thumb', info.thumb)
+        .then(function () { return PhotoStore.put(ref, 'full', info.full); })
+        .then(function () {
+          if (bestDist <= 18 && best) {
+            return { type: 'review', ref: ref, image: imageObj, targetGarmentId: best.garment.id, targetRef: best.image.photo_ref, dist: bestDist };
+          }
+          appData.garments.push({
+            id: newGarmentId(),
+            nombre: 'Prenda sin nombre',
+            images: [imageObj],
+            created_at: new Date().toISOString()
+          });
+          return { type: 'new' };
+        });
+    });
+  });
+}
+
+function handleFiles(fileList) {
+  var files = Array.prototype.slice.call(fileList || []).filter(function (f) {
+    return f && f.type && f.type.indexOf('image/') === 0;
+  });
+  if (!files.length) {
+    showToast('Selecciona im\u00E1genes');
+    return Promise.resolve();
+  }
+  importBusy = true;
+  importProgress = 'Preparando almacenamiento local\u2026';
+  renderArmario();
+  var stats = { total: files.length, nuevas: 0, duplicados: 0, revision: 0, errores: 0, fecha: new Date().toISOString() };
+  return PhotoStore.init().then(function () {
+    return files.reduce(function (chain, file, idx) {
+      return chain.then(function () {
+        importProgress = 'Procesando ' + (idx + 1) + ' de ' + files.length + '\u2026';
+        renderArmario();
+        return processOneFile(file).catch(function () {
+          stats.errores++;
+          return { type: 'error' };
+        }).then(function (result) {
+          if (result.type === 'dup') stats.duplicados++;
+          else if (result.type === 'new') stats.nuevas++;
+          else if (result.type === 'review') {
+            stats.revision++;
+            reviewQueue.push(result);
+          } else stats.errores++;
+        });
+      });
+    }, Promise.resolve());
+  }).then(function () {
+    var status = appData.photoSyncStatus;
+    status.lastImport = stats.fecha;
+    status.imported = allImages().length;
+    status.pending = reviewQueue.length;
+    if (stats.errores) {
+      status.errors = [stats.errores + ' imagen(es) no se pudieron leer en la \u00FAltima importaci\u00F3n'];
+    } else {
+      status.errors = [];
+    }
+    appData.photoSyncHistory.unshift(stats);
+    if (appData.photoSyncHistory.length > 20) appData.photoSyncHistory.length = 20;
+    importBusy = false;
+    importProgress = '';
+    return saveToSupabase().then(function () {
+      renderArmario();
+      showToast('Importaci\u00F3n completa: ' + stats.nuevas + ' nuevas');
+    });
+  }).catch(function () {
+    importBusy = false;
+    importProgress = '';
+    renderArmario();
+    showToast('Error al importar');
+  });
+}
+
+function resolveReview(index, action) {
+  var item = reviewQueue[index];
+  if (!item) return;
+  if (action === 'same') {
+    for (var i = 0; i < appData.garments.length; i++) {
+      if (appData.garments[i].id === item.targetGarmentId) {
+        appData.garments[i].images.push(item.image);
+        break;
+      }
+    }
+    showToast('Foto a\u00F1adida a la prenda');
+  } else if (action === 'new') {
+    appData.garments.push({
+      id: newGarmentId(),
+      nombre: 'Prenda sin nombre',
+      images: [item.image],
+      created_at: new Date().toISOString()
+    });
+    showToast('Creada prenda nueva');
+  } else {
+    PhotoStore.remove(item.ref);
+    showToast('Foto omitida');
+  }
+  reviewQueue.splice(index, 1);
+  appData.photoSyncStatus.pending = reviewQueue.length;
+  appData.photoSyncStatus.imported = allImages().length;
+  saveToSupabase().then(renderArmario);
+}
+
+function deleteGarment(id) {
+  showConfirm('\u00BF Eliminar esta prenda y sus fotos locales?', function () {
+    var target = null;
+    for (var i = 0; i < appData.garments.length; i++) {
+      if (appData.garments[i].id === id) { target = appData.garments[i]; break; }
+    }
+    if (!target) return;
+    var refs = (target.images || []).map(function (im) { return im.photo_ref; });
+    appData.garments = appData.garments.filter(function (g) { return g.id !== id; });
+    appData.photoSyncStatus.imported = allImages().length;
+    Promise.all(refs.map(function (r) { return PhotoStore.remove(r); }))
+      .then(function () { return saveToSupabase(); })
+      .then(renderArmario);
+  });
+}
+
+function fillThumbs() {
+  document.querySelectorAll('#garmentsGrid img[data-ref], #reviewList img[data-ref]').forEach(function (img) {
+    var ref = img.dataset.ref;
+    var size = img.dataset.size || 'thumb';
+    if (garmentThumbUrls[ref + '_' + size]) {
+      img.src = garmentThumbUrls[ref + '_' + size];
+      return;
+    }
+    PhotoStore.getUrl(ref, size).then(function (url) {
+      if (url) {
+        garmentThumbUrls[ref + '_' + size] = url;
+        img.src = url;
+      }
+    });
+  });
+}
+
+function renderArmario() {
+  var status = appData.photoSyncStatus;
+  var html = '<div class="import-card">' +
+    '<div class="import-card-top">' +
+      '<div><div class="import-title">Mi armario</div>' +
+      '<div class="import-sub">' + appData.garments.length + ' prendas \u00B7 ' + allImages().length + ' fotos en este dispositivo</div></div>' +
+      '<button class="btn btn-primary" id="btnImportROP"' + (importBusy ? ' disabled' : '') + '>' +
+        (importBusy ? 'Importando\u2026' : 'Importar del \u00E1lbum ROPA') +
+      '</button>' +
+    '</div>' +
+    '<div class="drop-zone" id="dropZone">O arrastra aqu\u00ED fotos desde tu ordenador</div>' +
+    (importProgress ? '<div class="import-progress">' + escapeHtml(importProgress) + '</div>' : '') +
+    '<div class="import-meta">Almacenamiento local: ' + escapeHtml(PhotoStore.backend || 'inicializando') +
+      ' \u00B7 \u00DAltima importaci\u00F3n: ' + escapeHtml(formatDate(status.lastImport)) +
+      (status.pending ? ' \u00B7 ' + status.pending + ' pendientes de revisar' : '') +
+    '</div>' +
+    (status.errors && status.errors.length ? '<div class="import-error">' + escapeHtml(status.errors.join(' ')) + '</div>' : '') +
+  '</div>';
+
+  if (reviewQueue.length) {
+    html += '<div class="review-card" id="reviewList"><h2 class="section-title">Revisar fotos similares (' + reviewQueue.length + ')</h2>';
+    for (var r = 0; r < reviewQueue.length; r++) {
+      var item = reviewQueue[r];
+      html += '<div class="review-item" data-review="' + r + '">' +
+        '<div class="review-pair">' +
+          '<img data-ref="' + escapeHtml(item.targetRef) + '" data-size="thumb" alt="Prenda existente">' +
+          '<img data-ref="' + escapeHtml(item.ref) + '" data-size="thumb" alt="Foto importada">' +
+        '</div>' +
+        '<div class="review-actions">' +
+          '<button class="btn btn-primary" data-action="same">Misma prenda</button>' +
+          '<button class="btn btn-secondary" data-action="new">Otra prenda</button>' +
+          '<button class="btn btn-secondary" data-action="skip">Omitir</button>' +
+        '</div>' +
+      '</div>';
+    }
+    html += '</div>';
+  }
+
+  if (appData.garments.length === 0) {
+    html += '<div class="phase-card"><div class="phase-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 15l3-3 2 2 4-5"/></svg></div>' +
+      '<div class="phase-title">A\u00FAn no hay prendas</div>' +
+      '<p class="phase-text">Importa fotos de tu \u00E1lbum ROPA para empezar a construir tu armario. Las im\u00E1genes se quedan solo en este dispositivo.</p></div>';
+  } else {
+    html += '<div class="garments-grid" id="garmentsGrid">';
+    for (var i = 0; i < appData.garments.length; i++) {
+      var g = appData.garments[i];
+      var imgs = g.images || [];
+      var first = imgs.length ? imgs[0].photo_ref : '';
+      html += '<div class="garment-card" data-garment="' + escapeHtml(g.id) + '">' +
+        '<div class="garment-photo">' +
+          (first ? '<img data-ref="' + escapeHtml(first) + '" data-size="thumb" alt="Prenda">' : '<span class="garment-no-photo">Sin foto</span>') +
+          '<button class="garment-delete" data-del-garment="' + escapeHtml(g.id) + '" aria-label="Eliminar prenda">\u00D7</button>' +
+        '</div>' +
+        '<div class="garment-info"><div class="garment-name">' + escapeHtml(g.nombre) + '</div>' +
+        '<div class="garment-count">' + imgs.length + (imgs.length === 1 ? ' foto' : ' fotos') + '</div></div>' +
+      '</div>';
+    }
+    html += '</div>';
+  }
+
+  if (appData.photoSyncHistory.length) {
+    html += '<h2 class="section-title">Historial de importaciones</h2><div class="history-list">';
+    for (var h = 0; h < Math.min(5, appData.photoSyncHistory.length); h++) {
+      var e = appData.photoSyncHistory[h];
+      html += '<div class="history-row"><span>' + escapeHtml(formatDate(e.fecha)) + '</span>' +
+        '<span>' + e.nuevas + ' nuevas \u00B7 ' + e.duplicados + ' duplicados' + (e.revision ? ' \u00B7 ' + e.revision + ' a revisar' : '') + '</span></div>';
+    }
+    html += '</div>';
+  }
+
+  document.getElementById('viewArmario').innerHTML = html;
+  fillThumbs();
+  bindArmarioEvents();
+}
+
+function bindArmarioEvents() {
+  var btn = document.getElementById('btnImportROP');
+  if (btn) {
+    btn.addEventListener('click', function () {
+      document.getElementById('fileInputROP').click();
+    });
+  }
+  var drop = document.getElementById('dropZone');
+  if (drop) {
+    drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('dragover'); });
+    drop.addEventListener('dragleave', function () { drop.classList.remove('dragover'); });
+    drop.addEventListener('drop', function (e) {
+      e.preventDefault();
+      drop.classList.remove('dragover');
+      if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files);
+    });
+  }
+  var reviewList = document.getElementById('reviewList');
+  if (reviewList) {
+    reviewList.addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      var item = btn.closest('.review-item');
+      if (!item) return;
+      resolveReview(parseInt(item.dataset.review, 10), btn.dataset.action);
+    });
+  }
+  var grid = document.getElementById('garmentsGrid');
+  if (grid) {
+    grid.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-del-garment]');
+      if (btn) deleteGarment(btn.dataset.delGarment);
+    });
+  }
+}
+
 function refreshCurrentView() {
   if (currentView === 'config') renderConfig();
+  else if (currentView === 'armario') renderArmario();
   else renderPhasePlaceholder(currentView);
 }
 
@@ -231,6 +537,8 @@ function renderConfig() {
     '<div class="config-row"><span class="config-label">Versi\u00F3n de datos</span><span class="config-value">' + appData.version + '</span></div>' +
     '<div class="config-row"><span class="config-label">Prendas</span><span class="config-value">' + appData.garments.length + '</span></div>' +
     '<div class="config-row"><span class="config-label">Looks</span><span class="config-value">' + appData.outfits.length + '</span></div>' +
+    '<div class="config-row"><span class="config-label">Fotos locales</span><span class="config-value">' + allImages().length + ' (' + escapeHtml(PhotoStore.backend || '...') + ')</span></div>' +
+    '<div class="config-row"><span class="config-label">\u00DAltima importaci\u00F3n</span><span class="config-value">' + escapeHtml(formatDate(appData.photoSyncStatus.lastImport)) + '</span></div>' +
     '<div class="config-row"><span class="config-label">\u00DAltima sincronizaci\u00F3n</span><span class="config-value">' + escapeHtml(updated) + '</span></div>' +
     '</div>' +
     '<button class="btn btn-secondary btn-logout" id="btnLogout">Cerrar sesi\u00F3n</button>';
@@ -416,10 +724,18 @@ function init() {
   checkSession().then(function(email) {
     if (email) {
       currentUserEmail = email;
+      PhotoStore.init().then(function () {
+        if (navigator.storage && navigator.storage.persist) return navigator.storage.persist();
+      }).catch(function () {});
       loadData().then(function() {
         supabaseSubscribe();
         hideLogin();
         switchView('armario');
+
+        document.getElementById('fileInputROP').addEventListener('change', function () {
+          if (this.files && this.files.length) handleFiles(this.files);
+          this.value = '';
+        });
 
         document.querySelectorAll('.nav-item').forEach(function(item) {
           item.addEventListener('click', function() {
