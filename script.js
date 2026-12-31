@@ -71,7 +71,7 @@ function checkSession() {
     var session = result.data ? result.data.session : null;
     if (!session) return null;
     return supabaseClient.from('allowed_emails')
-      .select('email').in('app_id', [APP_ID, 'all'])
+      .select('email').in('app_id', [APP_ID, 'fifty', 'all'])
       .eq('email', session.user.email).maybeSingle()
       .then(function(res) {
         if (res.data) {
