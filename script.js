@@ -2634,167 +2634,8 @@ function storeProfileInspirationFiles(fileList) {
   });
 }
 
-function collectPhotoRefs(data) {
-  var refs = {};
-  function walk(value, depth) {
-    if (!value || typeof value !== 'object' || depth > 20) return;
-    if (Array.isArray(value)) {
-      for (var i = 0; i < value.length; i++) walk(value[i], depth + 1);
-      return;
-    }
-    if (typeof value.photo_ref === 'string' && value.photo_ref) refs[value.photo_ref] = true;
-    Object.keys(value).forEach(function (key) {
-      if (key !== 'photo_ref') walk(value[key], depth + 1);
-    });
-  }
-  walk(data, 0);
-  return Object.keys(refs);
-}
-
-function checkLocalPhotos() {
-  var refs = collectPhotoRefs(appData);
-  var total = refs.length;
-  var missing = 0;
-  return refs.reduce(function (chain, ref) {
-    return chain.then(function () {
-      return PhotoStore.getUrl(ref, 'thumb').then(function (url) {
-        if (!url) missing++;
-      }).catch(function () { missing++; });
-    });
-  }, Promise.resolve()).then(function () {
-    return { total: total, missing: missing };
-  });
-}
-
-function blobToDataUrl(blob) {
-  return new Promise(function (resolve, reject) {
-    var reader = new FileReader();
-    reader.onload = function () { resolve(reader.result); };
-    reader.onerror = function () { reject(reader.error); };
-    reader.readAsDataURL(blob);
-  });
-}
-
-function dataUrlToBlob(dataUrl) {
-  return new Promise(function (resolve, reject) {
-    try {
-      var parts = String(dataUrl).split(',');
-      var match = parts[0].match(/data:([^;]+)/);
-      var mime = match ? match[1] : 'application/octet-stream';
-      var binary = atob(parts[1] || '');
-      var bytes = new Uint8Array(binary.length);
-      for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      resolve(new Blob([bytes], { type: mime }));
-    } catch (e) { reject(e); }
-  });
-}
-
-function triggerBackupDownload(filename, blob) {
-  var url = URL.createObjectURL(blob);
-  var a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(function () {
-    a.remove();
-    try { URL.revokeObjectURL(url); } catch (e) {}
-  }, 60000);
-}
-
-function saveBackupFile(filename, text) {
-  var blob = new Blob([text], { type: 'application/json' });
-  if (window.File && navigator.canShare) {
-    try {
-      var file = new File([blob], filename, { type: 'application/json' });
-      if (navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: 'Copia de fotos de EDIT' }).catch(function (err) {
-          if (err && err.name === 'AbortError') return;
-          triggerBackupDownload(filename, blob);
-        });
-        return;
-      }
-    } catch (e) {}
-  }
-  triggerBackupDownload(filename, blob);
-}
-
-function exportLocalPhotos() {
-  var refs = collectPhotoRefs(appData);
-  if (!refs.length) { showToast('No hay fotos para exportar'); return; }
-  showToast('Preparando copia de fotos\u2026');
-  var photos = {};
-  var chain = Promise.resolve();
-  refs.forEach(function (ref) {
-    chain = chain.then(function () {
-      return Promise.all([PhotoStore.get(ref, 'thumb'), PhotoStore.get(ref, 'full')]).then(function (blobs) {
-        var entry = {};
-        var tasks = [];
-        if (blobs[0]) tasks.push(blobToDataUrl(blobs[0]).then(function (dataUrl) { entry.thumb = dataUrl; }));
-        if (blobs[1]) tasks.push(blobToDataUrl(blobs[1]).then(function (dataUrl) { entry.full = dataUrl; }));
-        return Promise.all(tasks).then(function () {
-          if (entry.thumb || entry.full) photos[ref] = entry;
-        });
-      }).catch(function () {});
-    });
-  });
-  chain.then(function () {
-    var count = Object.keys(photos).length;
-    if (!count) { showToast('No hay fotos locales para exportar'); return; }
-    var payload = {
-      app: 'EDIT',
-      type: 'photos-backup',
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      photos: photos
-    };
-    var filename = 'edit-fotos-' + new Date().toISOString().slice(0, 10) + '.json';
-    saveBackupFile(filename, JSON.stringify(payload));
-    showToast('Copia lista: ' + count + (count === 1 ? ' foto' : ' fotos'));
-  });
-}
-
-function importLocalPhotos(file) {
-  if (!file) return;
-  showToast('Importando fotos\u2026');
-  var reader = new FileReader();
-  reader.onload = function () {
-    var payload = null;
-    try { payload = JSON.parse(reader.result); } catch (e) {}
-    if (!payload || payload.type !== 'photos-backup' || !payload.photos || typeof payload.photos !== 'object') {
-      showToast('Archivo de fotos no v\u00E1lido');
-      return;
-    }
-    var refs = Object.keys(payload.photos);
-    var imported = 0;
-    var errors = 0;
-    var chain = Promise.resolve();
-    refs.forEach(function (ref) {
-      ['thumb', 'full'].forEach(function (size) {
-        var dataUrl = payload.photos[ref] && payload.photos[ref][size];
-        if (!dataUrl || String(dataUrl).indexOf('data:') !== 0) return;
-        chain = chain.then(function () {
-          return dataUrlToBlob(dataUrl).then(function (blob) {
-            return PhotoStore.put(ref, size, blob).then(function () { imported++; });
-          }).catch(function () { errors++; });
-        });
-      });
-    });
-    chain.then(function () {
-      if (!imported) { showToast('No se pudo importar ninguna foto'); return; }
-      garmentThumbUrls = {};
-      showToast('Fotos importadas: ' + imported + (errors ? ' (' + errors + ' con error)' : ''));
-      renderCurrentView();
-    });
-  };
-  reader.onerror = function () { showToast('No se pudo leer el archivo'); };
-  reader.readAsText(file);
-}
-
 function renderConfig() {
   var updated = lastSavedAt ? lastSavedAt.toLocaleString('es-ES') : 'Sin sincronizar';
-  var photoTotal = collectPhotoRefs(appData).length;
   var syncHtml = lastSyncError
     ? '<span class="config-value config-error">' + escapeHtml('Error: ' + lastSyncError) + '</span>'
     : '<span class="config-value">Correcta</span>';
@@ -2804,30 +2645,14 @@ function renderConfig() {
     '<div class="config-row"><span class="config-label">Prendas</span><span class="config-value">' + activeGarments().length + '</span></div>' +
     '<div class="config-row"><span class="config-label">Looks</span><span class="config-value">' + appData.outfits.length + '</span></div>' +
     '<div class="config-row"><span class="config-label">Registros de calendario</span><span class="config-value">' + appData.outfitCalendar.length + '</span></div>' +
-    '<div class="config-row"><span class="config-label">Fotos locales</span><span class="config-value">' + photoTotal + ' (' + escapeHtml(PhotoStore.backend || '...') + ')</span></div>' +
-    '<div class="config-row"><span class="config-label">Disponibles en este dispositivo</span><span class="config-value" id="localPhotoStatus">Comprobando\u2026</span></div>' +
+    '<div class="config-row"><span class="config-label">Fotos locales</span><span class="config-value">' + allImages().length + ' (' + escapeHtml(PhotoStore.backend || '...') + ')</span></div>' +
     '<div class="config-row"><span class="config-label">Las fotos se guardan</span><span class="config-value">Solo en este dispositivo (por cuenta)</span></div>' +
     '<div class="config-row"><span class="config-label">Sincronizaci\u00F3n de datos</span>' + syncHtml + '</div>' +
     '<div class="config-row"><span class="config-label">\u00DAltima sincronizaci\u00F3n</span><span class="config-value">' + escapeHtml(updated) + '</span></div>' +
     '</div>' +
-    '<div class="config-actions">' +
-      '<button class="btn btn-secondary" id="btnExportPhotos">Exportar fotos</button>' +
-      '<button class="btn btn-secondary" id="btnImportPhotos">Importar fotos</button>' +
-      '<input type="file" id="fileInputImportPhotos" accept="application/json,.json" class="hidden">' +
-    '</div>' +
-    '<p class="config-note">En iPhone, la app instalada y Chrome no comparten las fotos locales. Exporta desde donde se vean y luego importa aquí. La copia es un archivo local, no se sube a la nube.</p>' +
     '<button class="btn btn-primary btn-logout" id="btnLogout">Cerrar sesi\u00F3n</button>';
   document.getElementById('configContent').innerHTML = html;
   fillThumbs(document.getElementById('configContent'));
-  var statusEl = document.getElementById('localPhotoStatus');
-  if (statusEl) {
-    checkLocalPhotos().then(function (res) {
-      if (document.getElementById('localPhotoStatus') !== statusEl) return;
-      if (!res.total) statusEl.textContent = 'No hay fotos';
-      else if (!res.missing) statusEl.textContent = res.total + ' disponibles';
-      else statusEl.textContent = res.missing + ' de ' + res.total + ' faltan';
-    });
-  }
 }
 
 function switchView(view) {
@@ -3256,12 +3081,6 @@ function bindGlobalEvents() {
       if (input) input.click();
       return;
     }
-    if (e.target.closest('#btnExportPhotos')) { exportLocalPhotos(); return; }
-    if (e.target.closest('#btnImportPhotos')) {
-      var importInput = document.getElementById('fileInputImportPhotos');
-      if (importInput) importInput.click();
-      return;
-    }
   });
 
   configContent.addEventListener('input', function (e) {
@@ -3273,9 +3092,6 @@ function bindGlobalEvents() {
   configContent.addEventListener('change', function (e) {
     if (e.target.id === 'fileInputProfileInsp' && e.target.files && e.target.files.length) {
       storeProfileInspirationFiles(e.target.files);
-      e.target.value = '';
-    } else if (e.target.id === 'fileInputImportPhotos' && e.target.files && e.target.files.length) {
-      importLocalPhotos(e.target.files[0]);
       e.target.value = '';
     } else if (e.target.id === 'inputStyleProfileText') {
       appData.stylePreferences.profileText = e.target.value.trim();
