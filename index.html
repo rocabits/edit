@@ -65,6 +65,7 @@
       <div class="main-content" id="mainContent">
         <div id="syncBanner" class="sync-banner hidden" role="alert"></div>
         <div id="viewArmario" class="view"></div>
+        <div id="viewCalendario" class="view"></div>
         <div id="viewLooks" class="view"></div>
         <div id="viewEstilista" class="view"></div>
         <div id="viewInspiracion" class="view"></div>
@@ -80,34 +81,22 @@
 
       <nav class="bottom-nav" id="bottomNav">
         <button class="nav-item active" data-view="armario">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M20.38 3.46L16 2a4 4 0 01-8 0L3.62 3.46a2 2 0 00-1.34 2.23l.58 3.47a1 1 0 00.99.84H6v10a2 2 0 002 2h8a2 2 0 002-2V10h2.15a1 1 0 00.99-.84l.58-3.47a2 2 0 00-1.34-2.23z"/>
           </svg>
           <span>Armario</span>
         </button>
+        <button class="nav-item" data-view="calendario">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+          <span>Calendario</span>
+        </button>
         <button class="nav-item" data-view="looks">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
           </svg>
           <span>Looks</span>
-        </button>
-        <button class="nav-item" data-view="estilista">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 17l.7 1.8L21.5 19.5l-1.8.7L19 22l-.7-1.8-1.8-.7 1.8-.7L19 17z"/>
-          </svg>
-          <span>Estilista</span>
-        </button>
-        <button class="nav-item" data-view="inspiracion">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/>
-          </svg>
-          <span>Inspiraci&oacute;n</span>
-        </button>
-        <button class="nav-item" data-view="agenda">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
-          </svg>
-          <span>Agenda</span>
         </button>
       </nav>
 
@@ -138,36 +127,39 @@
     <div class="modal-overlay" data-close="modalPrenda"></div>
     <div class="modal-panel">
       <div class="modal-header">
-        <h2 id="prendaModalTitle">Nueva prenda</h2>
+        <h2 id="prendaModalTitle">A&ntilde;adir prenda</h2>
         <div class="modal-header-actions">
           <button class="modal-header-btn modal-header-btn-save" aria-label="Guardar prenda" type="submit" form="prendaForm">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           </button>
           <button class="modal-close" data-close="modalPrenda" aria-label="Cerrar">&#x2715;</button>
         </div>
       </div>
       <form id="prendaForm" autocomplete="off">
-        <div id="prendaFotosStrip" class="prenda-fotos-strip"></div>
-        <button type="button" class="btn btn-secondary btn-sm" id="btnAddPrendaFotos">+ A&ntilde;adir fotos</button>
-        <div class="form-group"><label for="inputPrendaNombre">Nombre</label><input type="text" id="inputPrendaNombre" placeholder="Ej: Camisa blanca de lino" required></div>
-        <div id="categorySuggestion" class="suggestion hidden"></div>
-        <div class="form-group"><label>Categor&iacute;a</label><div class="chip-grid" id="categoriaPrendaGrid"></div></div>
-        <div class="form-group"><label for="inputPrendaSubcategoria">Subcategor&iacute;a</label><input type="text" id="inputPrendaSubcategoria" placeholder="Ej: manga larga, recto..."></div>
-        <div class="form-group"><label>Color principal</label><div class="chip-grid color-grid" id="colorPrincipalGrid"></div><div class="color-custom"><input type="color" id="inputColorCustom" value="#2ecc71"><span>Personalizado</span></div><div id="paletaSugerencias" class="paleta-sugerencias"></div></div>
-        <div class="form-group"><label>Colores secundarios</label><div class="chip-grid color-grid" id="coloresSecundariosGrid"></div></div>
-        <div class="form-row">
-          <div class="form-group"><label for="inputEstampado">Estampado</label><select id="inputEstampado" class="form-select"></select></div>
-          <div class="form-group"><label for="inputTejido">Tejido</label><select id="inputTejido" class="form-select"></select></div>
+        <div class="garment-photo-editor">
+          <div id="prendaFotoPreview" class="prenda-foto-preview"><span>Sin fotograf&iacute;a</span></div>
+          <div class="photo-editor-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnAddPrendaFotos">Elegir fotograf&iacute;a</button>
+            <button type="button" class="btn-link danger hidden" id="btnRemovePrendaFoto">Quitar foto</button>
+          </div>
         </div>
-        <div class="form-row">
-          <div class="form-group"><label for="inputCorte">Corte</label><select id="inputCorte" class="form-select"></select></div>
-          <div class="form-group"><label for="inputVolumen">Volumen</label><select id="inputVolumen" class="form-select"></select></div>
+        <div id="prendaDeletedNote" class="deleted-note hidden">Esta prenda se elimin&oacute; del armario pero se conserva en el historial de looks.</div>
+        <div class="form-group">
+          <label for="inputPrendaCategoria">Categor&iacute;a *</label>
+          <select id="inputPrendaCategoria" class="form-select" required></select>
         </div>
-        <div class="form-group"><label>Estilos</label><div class="chip-grid" id="estilosGrid"></div></div>
-        <div class="form-group"><label>Temporadas</label><div class="chip-grid" id="temporadasGrid"></div></div>
-        <div class="form-group"><label for="inputPrendaMarca">Marca</label><input type="text" id="inputPrendaMarca" placeholder="Opcional"></div>
-        <div class="form-group"><label for="inputPrendaNotas">Notas</label><textarea id="inputPrendaNotas" rows="2" placeholder="Opcional"></textarea></div>
-        <label class="switch-row"><span>Favorita</span><input type="checkbox" id="chkPrendaFavorito"></label>
+        <div class="form-group">
+          <label for="inputPrendaSubcategoria">Subcategor&iacute;a *</label>
+          <select id="inputPrendaSubcategoria" class="form-select" required></select>
+        </div>
+        <div class="form-group">
+          <label>Color *</label>
+          <div class="color-picker-grid" id="colorPickerGrid"></div>
+        </div>
+        <div class="prenda-danger-actions hidden" id="prendaDangerActions">
+          <button type="button" class="btn btn-secondary" id="btnRestorePrenda">Restaurar en el armario</button>
+          <button type="button" class="btn btn-danger-soft" id="btnDeletePrenda">Eliminar prenda</button>
+        </div>
       </form>
     </div>
   </div>
@@ -179,25 +171,98 @@
         <h2 id="lookModalTitle">Nuevo look</h2>
         <div class="modal-header-actions">
           <button class="modal-header-btn modal-header-btn-save" aria-label="Guardar look" type="submit" form="lookForm">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           </button>
           <button class="modal-close" data-close="modalLook" aria-label="Cerrar">&#x2715;</button>
         </div>
       </div>
       <form id="lookForm" autocomplete="off">
-        <div class="form-group"><label for="inputLookNombre">Nombre</label><input type="text" id="inputLookNombre" placeholder="Ej: Look de oficina" required></div>
-        <div class="form-row">
-          <div class="form-group"><label for="inputLookOcasion">Ocasi&oacute;n</label><select id="inputLookOcasion" class="form-select"></select></div>
-          <div class="form-group"><label for="inputLookEstilo">Estilo</label><select id="inputLookEstilo" class="form-select"></select></div>
+        <div class="form-group">
+          <label for="inputLookNombre">Nombre (opcional)</label>
+          <input type="text" id="inputLookNombre" placeholder="Ej: Look de oficina">
         </div>
-        <div class="form-group"><label for="inputLookTemporada">Temporada</label><select id="inputLookTemporada" class="form-select"></select></div>
-        <div class="form-group"><label>Prendas del look</label><div id="lookPrendasSelector" class="look-selector"></div></div>
-        <div class="form-group"><label>Fotos del conjunto puesto</label>
+        <div class="form-group">
+          <label>Prendas del look *</label>
+          <div id="lookPrendasSelector" class="look-selector"></div>
+        </div>
+        <div class="form-group">
+          <label>Foto del conjunto (opcional)</label>
           <div id="lookFotosStrip" class="prenda-fotos-strip"></div>
-          <button type="button" class="btn btn-secondary btn-sm" id="btnAddLookFotos">+ A&ntilde;adir fotos</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnAddLookFotos">+ A&ntilde;adir foto</button>
         </div>
-        <div class="form-group"><label for="inputLookNotas">Notas</label><textarea id="inputLookNotas" rows="2" placeholder="Opcional"></textarea></div>
-        <label class="switch-row"><span>Favorito</span><input type="checkbox" id="chkLookFavorito"></label>
+        <div class="form-group">
+          <label for="inputLookNotas">Notas</label>
+          <textarea id="inputLookNotas" rows="2" placeholder="Opcional"></textarea>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="modalLookDetalle">
+    <div class="modal-overlay" data-close="modalLookDetalle"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="lookDetailTitle">Look</h2>
+        <div class="modal-header-actions">
+          <button class="modal-close" data-close="modalLookDetalle" aria-label="Cerrar">&#x2715;</button>
+        </div>
+      </div>
+      <div id="lookDetailBody"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="modalDia">
+    <div class="modal-overlay" data-close="modalDia"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="diaModalTitle">D&iacute;a</h2>
+        <div class="modal-header-actions">
+          <button class="modal-close" data-close="modalDia" aria-label="Cerrar">&#x2715;</button>
+        </div>
+      </div>
+      <div id="diaModalBody"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="modalCalendario">
+    <div class="modal-overlay" data-close="modalCalendario"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="calendarioModalTitle">A&ntilde;adir look al calendario</h2>
+        <div class="modal-header-actions">
+          <button class="modal-header-btn modal-header-btn-save" aria-label="Guardar registro" type="submit" form="calendarioForm">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </button>
+          <button class="modal-close" data-close="modalCalendario" aria-label="Cerrar">&#x2715;</button>
+        </div>
+      </div>
+      <form id="calendarioForm" autocomplete="off">
+        <div class="form-group">
+          <label for="inputCalFecha">Fecha *</label>
+          <input type="date" id="inputCalFecha" required>
+        </div>
+        <div class="form-group" id="calLookSelectGroup">
+          <label for="inputCalLook">Look *</label>
+          <select id="inputCalLook" class="form-select"></select>
+        </div>
+        <div id="calNuevoLookBlock">
+          <div class="form-group">
+            <label for="inputCalLookNombre">Nombre del look (opcional)</label>
+            <input type="text" id="inputCalLookNombre" placeholder="Ej: Look de oficina">
+          </div>
+          <div class="form-group">
+            <label>Prendas del look *</label>
+            <div id="calPrendasSelector" class="look-selector"></div>
+          </div>
+          <div class="form-group">
+            <label for="inputCalLookNotas">Notas del conjunto (opcional)</label>
+            <textarea id="inputCalLookNotas" rows="2" placeholder="Opcional"></textarea>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="inputCalNota">Notas de este d&iacute;a (opcional)</label>
+          <textarea id="inputCalNota" rows="2" placeholder="Opcional"></textarea>
+        </div>
       </form>
     </div>
   </div>
@@ -273,6 +338,7 @@
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   <script src="photos.js"></script>
+  <script src="catalog.js"></script>
   <script src="rules.js"></script>
   <script src="script.js"></script>
 </body>
