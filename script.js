@@ -2847,17 +2847,11 @@ function bindGlobalEvents() {
     item.addEventListener('click', function() { switchView(this.dataset.view); });
   });
   document.getElementById('btnLogo').addEventListener('click', function() {
-    var usersBtn = document.getElementById('btnMenuUsuarios');
-    if (usersBtn) usersBtn.classList.toggle('hidden', currentUserEmail !== ADMIN_EMAIL);
-    openModal('modalCuenta');
-  });
-  document.getElementById('btnMenuUsuarios').addEventListener('click', function() {
-    closeModal('modalCuenta');
-    switchView('usuarios');
-  });
-  document.getElementById('btnMenuConfig').addEventListener('click', function() {
-    closeModal('modalCuenta');
-    switchView('config');
+    if (currentUserEmail === ADMIN_EMAIL) {
+      switchView(currentView === 'usuarios' ? 'armario' : 'usuarios');
+    } else {
+      switchView(currentView === 'config' ? 'armario' : 'config');
+    }
   });
   document.getElementById('btnBack').addEventListener('click', function() {
     if (currentView === 'usuarios' || currentView === 'config') switchView('armario');
@@ -3032,6 +3026,7 @@ function bindGlobalEvents() {
     var t = e.target;
     var btn;
     if ((btn = t.closest('#btnLogout'))) { logout(); return; }
+    if ((btn = t.closest('#btnUsuariosConfig'))) { switchView('config'); return; }
     if ((btn = t.closest('#btnNuevoUsuario'))) { openUsuarioModal(); return; }
     if ((btn = t.closest('#btnNewLook')) || (btn = t.closest('#btnNewLookEmpty'))) { openLookModal(null); return; }
     if ((btn = t.closest('#btnCalAddLook'))) { openCalendarioModal(null, { fecha: todayDateKey() }); return; }
