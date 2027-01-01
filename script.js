@@ -3121,14 +3121,22 @@ if ('serviceWorker' in navigator) {
 
 
 function initPullToRefresh() {
+  var ua = navigator.userAgent || '';
+  var isAndroid = /Android/i.test(ua);
+  var isIOS = /iPad|iPhone|iPod/.test(ua) ||
+    (!isAndroid && /Macintosh/i.test(ua) && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var standalone = (window.navigator.standalone === true) ||
     (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (!standalone || !isIOS) return;
+  if (!standalone || !isIOS || isAndroid) return;
 
-  var indicator = document.getElementById('pullRefresh');
-  if (!indicator) return;
+  var indicator = document.createElement('div');
+  indicator.id = 'pullRefresh';
+  indicator.className = 'pull-refresh';
+  indicator.setAttribute('aria-hidden', 'true');
+  indicator.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+  var app = document.getElementById('app');
+  if (!app) return;
+  app.appendChild(indicator);
   indicator.style.display = 'flex';
 
   var THRESHOLD = 70;
