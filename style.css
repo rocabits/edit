@@ -1986,3 +1986,38 @@ header {
 .prenda-danger-actions.hidden {
   display: none;
 }
+
+
+.btn-back {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: none;
+  background: rgba(255, 255, 255, 0.15);
+  color: white;
+  cursor: pointer;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s;
+}
+
+.btn-back.visible {
+  display: flex;
+}
+
+.btn-back:hover,
+.btn-back:focus-visible {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.btn-back.visible + .header-brand .header-logo-btn {
+  display: none;
+}
+
+.users-head {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}

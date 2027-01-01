@@ -2583,27 +2583,28 @@ function renderConfig() {
     '<div class="config-row"><span class="config-label">Sincronizaci\u00F3n de datos</span>' + syncHtml + '</div>' +
     '<div class="config-row"><span class="config-label">\u00DAltima sincronizaci\u00F3n</span><span class="config-value">' + escapeHtml(updated) + '</span></div>' +
     '</div>' +
-    '<button class="btn btn-secondary btn-logout" id="btnLogout">Cerrar sesi\u00F3n</button>';
+    '<button class="btn btn-primary btn-logout" id="btnLogout">Cerrar sesi\u00F3n</button>';
   document.getElementById('configContent').innerHTML = html;
   fillThumbs(document.getElementById('configContent'));
-
-  var isAdmin = currentUserEmail === ADMIN_EMAIL;
-  document.getElementById('usuariosSection').classList.toggle('hidden', !isAdmin);
-  if (isAdmin) renderUsuarios();
 }
 
 function switchView(view) {
+  if (view === 'usuarios' && currentUserEmail !== ADMIN_EMAIL) view = 'armario';
   currentView = view;
   var navItems = document.querySelectorAll('.nav-item');
   navItems.forEach(function(item) {
     item.classList.toggle('active', item.dataset.view === view);
   });
-  var ids = ['viewArmario', 'viewCalendario', 'viewLooks', 'viewEstilista', 'viewInspiracion', 'viewAgenda', 'viewConfig'];
+  var ids = ['viewArmario', 'viewCalendario', 'viewLooks', 'viewEstilista', 'viewInspiracion', 'viewAgenda', 'viewUsuarios', 'viewConfig'];
   ids.forEach(function(id) { var el = document.getElementById(id); if (el) el.classList.remove('active'); });
   var viewEl = document.getElementById('view' + view.charAt(0).toUpperCase() + view.slice(1));
   if (viewEl) viewEl.classList.add('active');
   document.getElementById('headerTitle').textContent = 'EDIT';
   document.getElementById('btnConfig').classList.toggle('active', view === 'config');
+  var bottomNav = document.getElementById('bottomNav');
+  if (bottomNav) bottomNav.style.display = view === 'usuarios' ? 'none' : '';
+  var back = document.getElementById('btnBack');
+  if (back) back.classList.toggle('visible', view === 'usuarios');
   refreshCurrentView();
 }
 
@@ -2614,6 +2615,7 @@ function refreshCurrentView() {
   else if (currentView === 'estilista') renderEstilista();
   else if (currentView === 'inspiracion') renderInspiracion();
   else if (currentView === 'agenda') renderAgenda();
+  else if (currentView === 'usuarios') renderUsuarios();
   else if (currentView === 'config') renderConfig();
 }
 
@@ -2623,8 +2625,7 @@ function renderUsuarios() {
   if (!supabaseClient) return;
   supabaseClient.from('allowed_emails').select('email').eq('app_id', APP_ID).then(function(res) {
     var total = res.data ? res.data.length : 0;
-    var sectionTitle = document.querySelector('#usuariosSection .section-title');
-    if (sectionTitle) sectionTitle.textContent = 'Usuarios autorizados (' + total + ')';
+    document.getElementById('headerTitle').textContent = 'EDIT: Usuarios (' + total + ')';
     var html = '';
     if (res.data) {
       var filtered = res.data.filter(function(r) { return r.email !== currentUserEmail; });
@@ -2756,7 +2757,16 @@ function bindGlobalEvents() {
   document.getElementById('btnConfig').addEventListener('click', function() {
     switchView(currentView === 'config' ? 'armario' : 'config');
   });
-  document.getElementById('btnLogo').addEventListener('click', function() { switchView('armario'); });
+  document.getElementById('btnLogo').addEventListener('click', function() {
+    if (currentUserEmail === ADMIN_EMAIL) {
+      switchView(currentView === 'usuarios' ? 'armario' : 'usuarios');
+    } else {
+      switchView('armario');
+    }
+  });
+  document.getElementById('btnBack').addEventListener('click', function() {
+    if (currentView === 'usuarios') switchView('armario');
+  });
 
   document.querySelectorAll('[data-close]').forEach(function(el) {
     el.addEventListener('click', function () {
@@ -2921,6 +2931,7 @@ function bindGlobalEvents() {
     var t = e.target;
     var btn;
     if ((btn = t.closest('#btnLogout'))) { logout(); return; }
+    if ((btn = t.closest('#btnNuevoUsuario'))) { openUsuarioModal(); return; }
     if ((btn = t.closest('#btnNewLook')) || (btn = t.closest('#btnNewLookEmpty'))) { openLookModal(null); return; }
     if ((btn = t.closest('#btnCalAddLook'))) { openCalendarioModal(null, { fecha: todayDateKey() }); return; }
     if ((btn = t.closest('#btnCalPrev'))) { ui.agendaMes = shiftMonth(ui.agendaMes, -1); renderCalendario(); return; }

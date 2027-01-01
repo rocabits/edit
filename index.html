@@ -41,6 +41,11 @@
       <header>
         <div class="header-inner">
           <div class="header-left">
+            <button class="btn-back" id="btnBack" aria-label="Volver">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+            </button>
             <div class="header-brand">
               <button class="header-logo-btn" id="btnLogo" aria-label="EDIT">
                 <svg viewBox="0 0 100 100" fill="white" style="width:24px;height:24px">
@@ -70,12 +75,12 @@
         <div id="viewEstilista" class="view"></div>
         <div id="viewInspiracion" class="view"></div>
         <div id="viewAgenda" class="view"></div>
+        <div id="viewUsuarios" class="view">
+          <div class="users-head"><button class="btn btn-primary" id="btnNuevoUsuario">+ A&ntilde;adir usuario</button></div>
+          <div class="players-list" id="usuariosList"></div>
+        </div>
         <div id="viewConfig" class="view">
           <div id="configContent"></div>
-          <div id="usuariosSection" class="hidden">
-            <h2 class="section-title">Usuarios autorizados</h2>
-            <div class="players-list" id="usuariosList"></div>
-          </div>
         </div>
       </div>
 
