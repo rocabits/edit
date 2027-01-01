@@ -6,10 +6,10 @@ var DATA_VERSION = 1;
 var DATA_ENVELOPE_VERSION = 2;
 
 var VIEWS = {
-  armario: { title: 'Armario' },
-  calendario: { title: 'Calendario' },
-  looks: { title: 'Looks' },
-  config: { title: 'Ajustes' },
+  armario: { title: 'Mi armario' },
+  calendario: { title: 'Mi calendario' },
+  looks: { title: 'Mis looks' },
+  config: { title: 'Configuraci\u00F3n' },
   estilista: { title: 'Mi estilista' },
   inspiracion: { title: 'Inspiraci\u00F3n' },
   agenda: { title: 'Mi agenda' }
