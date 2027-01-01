@@ -826,7 +826,6 @@ function renderArmario() {
   var html = '<div class="page-head">' +
     '<div><div class="page-kicker">' + active.length + (active.length === 1 ? ' prenda' : ' prendas') + '</div>' +
     '<div class="page-sub">Tu colecci\u00F3n personal \u00B7 ' + photoCount + (photoCount === 1 ? ' foto local' : ' fotos locales') + '</div></div>' +
-    '<button class="btn btn-primary" id="btnAddGarment">+ A\u00F1adir prenda</button>' +
   '</div>';
 
   if (active.length) {
@@ -925,11 +924,6 @@ function clearArmarioFilters() {
 }
 
 function bindArmarioEvents() {
-  var add = document.getElementById('btnAddGarment');
-  if (add) add.addEventListener('click', function () { openPrendaModal(null); });
-  var addEmpty = document.getElementById('btnAddGarmentEmpty');
-  if (addEmpty) addEmpty.addEventListener('click', function () { openPrendaModal(null); });
-
   var cat = document.getElementById('filterCategoria');
   if (cat) cat.addEventListener('change', function () {
     ui.filterCategoria = this.value;
@@ -1200,7 +1194,6 @@ function renderLooks() {
   var html = '<div class="page-head">' +
     '<div><div class="page-kicker">' + total + (total === 1 ? ' look' : ' looks') + '</div>' +
     '<div class="page-sub">Archivo visual de tus conjuntos</div></div>' +
-    '<button class="btn btn-primary" id="btnNewLook">+ Nuevo look</button>' +
   '</div>';
 
   var active = activeGarments();
@@ -2307,7 +2300,6 @@ function renderCalendario() {
   var html = '<div class="page-head">' +
     '<div><div class="page-kicker">' + appData.outfitCalendar.length + (appData.outfitCalendar.length === 1 ? ' registro' : ' registros') + '</div>' +
     '<div class="page-sub">Los looks que te has puesto, d\u00EDa a d\u00EDa</div></div>' +
-    '<button class="btn btn-primary" id="btnCalAddLook">+ A\u00F1adir look</button>' +
   '</div>';
 
   html += '<div class="calendar-card">' +
@@ -2605,6 +2597,8 @@ function switchView(view) {
   if (bottomNav) bottomNav.style.display = view === 'usuarios' ? 'none' : '';
   var back = document.getElementById('btnBack');
   if (back) back.classList.toggle('visible', view === 'usuarios');
+  var fab = document.getElementById('fabAdd');
+  if (fab) fab.style.display = ['armario', 'calendario', 'looks', 'usuarios'].indexOf(view) !== -1 ? 'flex' : 'none';
   refreshCurrentView();
 }
 
@@ -2766,6 +2760,12 @@ function bindGlobalEvents() {
   });
   document.getElementById('btnBack').addEventListener('click', function() {
     if (currentView === 'usuarios') switchView('armario');
+  });
+  document.getElementById('fabAdd').addEventListener('click', function() {
+    if (currentView === 'armario') openPrendaModal(null);
+    else if (currentView === 'calendario') openCalendarioModal(null, { fecha: todayDateKey() });
+    else if (currentView === 'looks') openLookModal(null);
+    else if (currentView === 'usuarios') openUsuarioModal();
   });
 
   document.querySelectorAll('[data-close]').forEach(function(el) {

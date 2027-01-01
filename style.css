@@ -2021,3 +2021,34 @@ header {
   justify-content: flex-end;
   margin-bottom: 16px;
 }
+
+
+.fab {
+  position: fixed;
+  display: none;
+  bottom: calc(64px + var(--safe-bottom));
+  right: 20px;
+  width: 60px;
+  height: 60px;
+  border-radius: 30px;
+  border: none;
+  background: var(--primary);
+  color: white;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 24px rgba(46, 204, 113, 0.4);
+  transition: transform 0.2s, box-shadow 0.2s;
+  z-index: 150;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fab:hover,
+.fab:focus-visible {
+  transform: scale(1.08);
+  box-shadow: 0 8px 32px rgba(46, 204, 113, 0.5);
+}
+
+.fab:active {
+  transform: scale(0.95);
+}
