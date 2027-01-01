@@ -334,6 +334,24 @@ header {
   white-space: normal;
 }
 
+.config-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.config-actions .btn {
+  width: 100%;
+}
+
+.config-note {
+  margin: 12px 2px 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-light);
+}
+
 .btn-logout {
   width: 100%;
   margin-top: 16px;

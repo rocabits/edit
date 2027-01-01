@@ -183,8 +183,12 @@ var PhotoStore = (function () {
   }
 
   function put(ref, size, blob) {
+    var key = keyFor(ref, size);
+    if (urlCache[key]) {
+      try { URL.revokeObjectURL(urlCache[key]); } catch (e) {}
+      delete urlCache[key];
+    }
     return init().then(function () {
-      var key = keyFor(ref, size);
       if (backend === 'opfs') {
         return opfsWriteKey(key, blob).catch(function () {
           return idbPutKey(key, blob).then(function () { backend = 'indexeddb'; });
