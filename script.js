@@ -142,6 +142,15 @@ function initSupabase() {
   }
 }
 
+function cleanAuthUrl() {
+  if (!window.history || typeof window.history.replaceState !== 'function') return;
+  var href = window.location.href || '';
+  if (!window.location.hash && href.charAt(href.length - 1) !== '#') return;
+  try {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  } catch (e) {}
+}
+
 function handleGoogleLogin() {
   if (!supabaseClient) return;
   var btn = document.getElementById('btnGoogleLogin');
@@ -3050,6 +3059,7 @@ function init() {
   bindGlobalEvents();
 
   checkSession().then(function(user) {
+    cleanAuthUrl();
     if (user && user.id) {
       currentUserEmail = user.email;
       currentUserId = user.id;
