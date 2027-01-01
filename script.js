@@ -649,7 +649,19 @@ function processOneFile(file) {
   return PhotoHash.sha256(file).then(function (ref) {
     var existing = allImages();
     for (var i = 0; i < existing.length; i++) {
-      if (existing[i].image.photo_ref === ref) return { type: 'dup' };
+      if (existing[i].image.photo_ref === ref) {
+        return PhotoStore.getUrl(ref, 'thumb').then(function (url) {
+          if (url) return { type: 'dup' };
+          return PhotoHash.analyze(file).then(function (info) {
+            return PhotoStore.put(ref, 'thumb', info.thumb)
+              .then(function () { return PhotoStore.put(ref, 'full', info.full); })
+              .then(function () {
+                clearPhotoUrlCache(ref);
+                return { type: 'dup' };
+              });
+          });
+        });
+      }
     }
     return PhotoHash.analyze(file).then(function (info) {
       var best = null;
@@ -798,6 +810,12 @@ function restoreGarment(id) {
   closeModal('modalPrenda');
   showToast('Prenda restaurada en el armario');
   saveToSupabase().then(function () { renderCurrentView(); });
+}
+
+function clearPhotoUrlCache(ref) {
+  if (!ref) return;
+  delete garmentThumbUrls[ref + '_thumb'];
+  delete garmentThumbUrls[ref + '_full'];
 }
 
 function fillThumbs(root) {
@@ -1115,14 +1133,13 @@ function storePrendaFiles(fileList) {
   var task = PhotoStore.init().then(function () {
     return PhotoHash.sha256(file);
   }).then(function (ref) {
-    var current = state.images[0];
-    if (current && current.photo_ref === ref) return null;
     return PhotoHash.analyze(file).then(function (info) {
       if (state.photoToken !== token) return;
       var imgObj = { photo_ref: ref, phash: info.phash, palette: info.palette, width: info.width, height: info.height };
       return PhotoStore.put(ref, 'thumb', info.thumb)
         .then(function () { return PhotoStore.put(ref, 'full', info.full); })
         .then(function () {
+          clearPhotoUrlCache(ref);
           if (state.photoToken !== token) return;
           state.images = [imgObj];
         });
@@ -1420,15 +1437,18 @@ function storeLookFiles(fileList) {
       return chain.then(function () {
         if (state.photoToken !== token) return;
         return PhotoHash.sha256(file).then(function (ref) {
-          for (var i = 0; i < state.images.length; i++) if (state.images[i].photo_ref === ref) return;
+          var existingIndex = -1;
+          for (var i = 0; i < state.images.length; i++) if (state.images[i].photo_ref === ref) { existingIndex = i; break; }
           return PhotoHash.analyze(file).then(function (info) {
             if (state.photoToken !== token) return;
             var imgObj = { photo_ref: ref, phash: info.phash, palette: info.palette, width: info.width, height: info.height };
             return PhotoStore.put(ref, 'thumb', info.thumb)
               .then(function () { return PhotoStore.put(ref, 'full', info.full); })
               .then(function () {
+                clearPhotoUrlCache(ref);
                 if (state.photoToken !== token) return;
-                state.images.push(imgObj);
+                if (existingIndex === -1) state.images.push(imgObj);
+                else state.images[existingIndex] = imgObj;
               });
           });
         });
@@ -2616,12 +2636,16 @@ function storeProfileInspirationFiles(fileList) {
     return files.reduce(function (chain, file) {
       return chain.then(function () {
         return PhotoHash.sha256(file).then(function (ref) {
-          for (var i = 0; i < target.length; i++) if (target[i].photo_ref === ref) return;
+          var existingIndex = -1;
+          for (var i = 0; i < target.length; i++) if (target[i].photo_ref === ref) { existingIndex = i; break; }
           return PhotoHash.analyze(file).then(function (info) {
             return PhotoStore.put(ref, 'thumb', info.thumb)
               .then(function () { return PhotoStore.put(ref, 'full', info.full); })
               .then(function () {
-                target.push({ photo_ref: ref, phash: info.phash, palette: info.palette, width: info.width, height: info.height });
+                clearPhotoUrlCache(ref);
+                var imgObj = { photo_ref: ref, phash: info.phash, palette: info.palette, width: info.width, height: info.height };
+                if (existingIndex === -1) target.push(imgObj);
+                else target[existingIndex] = imgObj;
                 added++;
               });
           });

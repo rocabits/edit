@@ -146,13 +146,20 @@ var PhotoStore = (function () {
       });
   }
 
+  function openOpfsDir() {
+    if (!navigator.storage || !navigator.storage.getDirectory) return Promise.resolve(null);
+    try {
+      return Promise.resolve(navigator.storage.getDirectory()).then(function (root) {
+        return root.getDirectoryHandle(dirName, { create: true });
+      }).catch(function () { return null; });
+    } catch (e) {
+      return Promise.resolve(null);
+    }
+  }
+
   function init() {
     if (backend) return Promise.resolve(backend);
-    var opfsPromise = (navigator.storage && navigator.storage.getDirectory)
-      ? navigator.storage.getDirectory().then(function (root) {
-          return root.getDirectoryHandle(dirName, { create: true });
-        }).catch(function () { return null; })
-      : Promise.resolve(null);
+    var opfsPromise = openOpfsDir();
     return opfsPromise.then(function (handle) {
       opfsDir = handle;
       // En iOS usamos IndexedDB como almacén principal y OPFS solo como respaldo de lectura.
@@ -183,8 +190,12 @@ var PhotoStore = (function () {
   }
 
   function put(ref, size, blob) {
+    var key = keyFor(ref, size);
+    if (urlCache[key]) {
+      try { URL.revokeObjectURL(urlCache[key]); } catch (e) {}
+      delete urlCache[key];
+    }
     return init().then(function () {
-      var key = keyFor(ref, size);
       if (backend === 'opfs') {
         return opfsWriteKey(key, blob).catch(function () {
           return idbPutKey(key, blob).then(function () { backend = 'indexeddb'; });
