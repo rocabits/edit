@@ -2667,11 +2667,10 @@ function switchView(view) {
   var viewEl = document.getElementById('view' + view.charAt(0).toUpperCase() + view.slice(1));
   if (viewEl) viewEl.classList.add('active');
   document.getElementById('headerTitle').textContent = view === 'config' ? 'EDIT: Ajustes' : 'EDIT';
-  document.getElementById('btnConfig').classList.toggle('active', view === 'config');
   var bottomNav = document.getElementById('bottomNav');
   if (bottomNav) bottomNav.style.display = view === 'usuarios' ? 'none' : '';
   var back = document.getElementById('btnBack');
-  if (back) back.classList.toggle('visible', view === 'usuarios');
+  if (back) back.classList.toggle('visible', view === 'usuarios' || view === 'config');
   var fab = document.getElementById('fabAdd');
   if (fab) fab.style.display = ['armario', 'calendario', 'looks', 'usuarios'].indexOf(view) !== -1 ? 'flex' : 'none';
   refreshCurrentView();
@@ -2823,18 +2822,21 @@ function bindGlobalEvents() {
   document.querySelectorAll('.nav-item').forEach(function(item) {
     item.addEventListener('click', function() { switchView(this.dataset.view); });
   });
-  document.getElementById('btnConfig').addEventListener('click', function() {
-    switchView(currentView === 'config' ? 'armario' : 'config');
-  });
   document.getElementById('btnLogo').addEventListener('click', function() {
-    if (currentUserEmail === ADMIN_EMAIL) {
-      switchView(currentView === 'usuarios' ? 'armario' : 'usuarios');
-    } else {
-      switchView('armario');
-    }
+    var usersBtn = document.getElementById('btnMenuUsuarios');
+    if (usersBtn) usersBtn.classList.toggle('hidden', currentUserEmail !== ADMIN_EMAIL);
+    openModal('modalCuenta');
+  });
+  document.getElementById('btnMenuUsuarios').addEventListener('click', function() {
+    closeModal('modalCuenta');
+    switchView('usuarios');
+  });
+  document.getElementById('btnMenuConfig').addEventListener('click', function() {
+    closeModal('modalCuenta');
+    switchView('config');
   });
   document.getElementById('btnBack').addEventListener('click', function() {
-    if (currentView === 'usuarios') switchView('armario');
+    if (currentView === 'usuarios' || currentView === 'config') switchView('armario');
   });
   document.getElementById('fabAdd').addEventListener('click', function() {
     if (currentView === 'armario') openPrendaModal(null);
