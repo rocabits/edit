@@ -5,37 +5,86 @@ function New-Icon($size, $outputPath) {
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.SmoothingMode = 'HighQuality'
   $g.InterpolationMode = 'HighQualityBicubic'
+  $g.PixelOffsetMode = 'HighQuality'
 
   $green = [System.Drawing.Color]::FromArgb(46, 204, 113)
   $white = [System.Drawing.Color]::FromArgb(255, 255, 255)
-
   $g.Clear($green)
 
   $s = [double]($size) / 100.0
   $wb = New-Object System.Drawing.SolidBrush($white)
-  $gb = New-Object System.Drawing.SolidBrush($green)
 
-  # White circle (r=38, centered)
-  $g.FillEllipse($wb, [float]((50-38)*$s), [float]((50-38)*$s), [float](76*$s), [float](76*$s))
-
-  # "ED" text centered
-  $fontSize = [float](36*$s)
-  $font = New-Object System.Drawing.Font("Segoe UI", $fontSize, [System.Drawing.FontStyle]::Bold)
-  $fmt = New-Object System.Drawing.StringFormat
-  $fmt.Alignment = [System.Drawing.StringAlignment]::Center
-  $fmt.LineAlignment = [System.Drawing.StringAlignment]::Center
-  $g.DrawString("ED", $font, $gb, [float](50*$s), [float](50*$s), $fmt)
-  $font.Dispose()
-  $fmt.Dispose()
+  # Camiseta (icono de Armario) en blanco sobre fondo verde
+  $pts = [System.Drawing.PointF[]]@(
+    (New-Object System.Drawing.PointF([float](75.14*$s), [float](24.38*$s))), (New-Object System.Drawing.PointF([float](62.00*$s), [float](20.00*$s))), (New-Object System.Drawing.PointF([float](61.94*$s), [float](21.18*$s))), (New-Object System.Drawing.PointF([float](61.77*$s), [float](22.34*$s)))
+    (New-Object System.Drawing.PointF([float](61.48*$s), [float](23.48*$s))), (New-Object System.Drawing.PointF([float](61.09*$s), [float](24.59*$s))), (New-Object System.Drawing.PointF([float](60.58*$s), [float](25.66*$s))), (New-Object System.Drawing.PointF([float](59.98*$s), [float](26.67*$s)))
+    (New-Object System.Drawing.PointF([float](59.28*$s), [float](27.61*$s))), (New-Object System.Drawing.PointF([float](58.49*$s), [float](28.49*$s))), (New-Object System.Drawing.PointF([float](57.61*$s), [float](29.28*$s))), (New-Object System.Drawing.PointF([float](56.67*$s), [float](29.98*$s)))
+    (New-Object System.Drawing.PointF([float](55.66*$s), [float](30.58*$s))), (New-Object System.Drawing.PointF([float](54.59*$s), [float](31.09*$s))), (New-Object System.Drawing.PointF([float](53.48*$s), [float](31.48*$s))), (New-Object System.Drawing.PointF([float](52.34*$s), [float](31.77*$s)))
+    (New-Object System.Drawing.PointF([float](51.18*$s), [float](31.94*$s))), (New-Object System.Drawing.PointF([float](50.00*$s), [float](32.00*$s))), (New-Object System.Drawing.PointF([float](48.82*$s), [float](31.94*$s))), (New-Object System.Drawing.PointF([float](47.66*$s), [float](31.77*$s)))
+    (New-Object System.Drawing.PointF([float](46.52*$s), [float](31.48*$s))), (New-Object System.Drawing.PointF([float](45.41*$s), [float](31.09*$s))), (New-Object System.Drawing.PointF([float](44.34*$s), [float](30.58*$s))), (New-Object System.Drawing.PointF([float](43.33*$s), [float](29.98*$s)))
+    (New-Object System.Drawing.PointF([float](42.39*$s), [float](29.28*$s))), (New-Object System.Drawing.PointF([float](41.51*$s), [float](28.49*$s))), (New-Object System.Drawing.PointF([float](40.72*$s), [float](27.61*$s))), (New-Object System.Drawing.PointF([float](40.02*$s), [float](26.67*$s)))
+    (New-Object System.Drawing.PointF([float](39.42*$s), [float](25.66*$s))), (New-Object System.Drawing.PointF([float](38.91*$s), [float](24.59*$s))), (New-Object System.Drawing.PointF([float](38.52*$s), [float](23.48*$s))), (New-Object System.Drawing.PointF([float](38.23*$s), [float](22.34*$s)))
+    (New-Object System.Drawing.PointF([float](38.06*$s), [float](21.18*$s))), (New-Object System.Drawing.PointF([float](38.00*$s), [float](20.00*$s))), (New-Object System.Drawing.PointF([float](24.86*$s), [float](24.38*$s))), (New-Object System.Drawing.PointF([float](24.61*$s), [float](24.47*$s)))
+    (New-Object System.Drawing.PointF([float](24.36*$s), [float](24.57*$s))), (New-Object System.Drawing.PointF([float](24.12*$s), [float](24.68*$s))), (New-Object System.Drawing.PointF([float](23.89*$s), [float](24.80*$s))), (New-Object System.Drawing.PointF([float](23.66*$s), [float](24.94*$s)))
+    (New-Object System.Drawing.PointF([float](23.43*$s), [float](25.08*$s))), (New-Object System.Drawing.PointF([float](23.21*$s), [float](25.23*$s))), (New-Object System.Drawing.PointF([float](23.00*$s), [float](25.39*$s))), (New-Object System.Drawing.PointF([float](22.80*$s), [float](25.56*$s)))
+    (New-Object System.Drawing.PointF([float](22.60*$s), [float](25.74*$s))), (New-Object System.Drawing.PointF([float](22.42*$s), [float](25.93*$s))), (New-Object System.Drawing.PointF([float](22.24*$s), [float](26.12*$s))), (New-Object System.Drawing.PointF([float](22.07*$s), [float](26.33*$s)))
+    (New-Object System.Drawing.PointF([float](21.91*$s), [float](26.54*$s))), (New-Object System.Drawing.PointF([float](21.76*$s), [float](26.76*$s))), (New-Object System.Drawing.PointF([float](21.61*$s), [float](26.98*$s))), (New-Object System.Drawing.PointF([float](21.48*$s), [float](27.21*$s)))
+    (New-Object System.Drawing.PointF([float](21.36*$s), [float](27.45*$s))), (New-Object System.Drawing.PointF([float](21.25*$s), [float](27.69*$s))), (New-Object System.Drawing.PointF([float](21.15*$s), [float](27.94*$s))), (New-Object System.Drawing.PointF([float](21.06*$s), [float](28.19*$s)))
+    (New-Object System.Drawing.PointF([float](20.98*$s), [float](28.44*$s))), (New-Object System.Drawing.PointF([float](20.92*$s), [float](28.70*$s))), (New-Object System.Drawing.PointF([float](20.86*$s), [float](28.96*$s))), (New-Object System.Drawing.PointF([float](20.82*$s), [float](29.22*$s)))
+    (New-Object System.Drawing.PointF([float](20.79*$s), [float](29.48*$s))), (New-Object System.Drawing.PointF([float](20.77*$s), [float](29.75*$s))), (New-Object System.Drawing.PointF([float](20.76*$s), [float](30.01*$s))), (New-Object System.Drawing.PointF([float](20.76*$s), [float](30.28*$s)))
+    (New-Object System.Drawing.PointF([float](20.77*$s), [float](30.54*$s))), (New-Object System.Drawing.PointF([float](20.80*$s), [float](30.81*$s))), (New-Object System.Drawing.PointF([float](20.84*$s), [float](31.07*$s))), (New-Object System.Drawing.PointF([float](22.58*$s), [float](41.48*$s)))
+    (New-Object System.Drawing.PointF([float](22.60*$s), [float](41.61*$s))), (New-Object System.Drawing.PointF([float](22.63*$s), [float](41.74*$s))), (New-Object System.Drawing.PointF([float](22.67*$s), [float](41.87*$s))), (New-Object System.Drawing.PointF([float](22.71*$s), [float](41.99*$s)))
+    (New-Object System.Drawing.PointF([float](22.76*$s), [float](42.12*$s))), (New-Object System.Drawing.PointF([float](22.81*$s), [float](42.24*$s))), (New-Object System.Drawing.PointF([float](22.87*$s), [float](42.36*$s))), (New-Object System.Drawing.PointF([float](22.93*$s), [float](42.47*$s)))
+    (New-Object System.Drawing.PointF([float](23.00*$s), [float](42.59*$s))), (New-Object System.Drawing.PointF([float](23.07*$s), [float](42.70*$s))), (New-Object System.Drawing.PointF([float](23.15*$s), [float](42.81*$s))), (New-Object System.Drawing.PointF([float](23.23*$s), [float](42.91*$s)))
+    (New-Object System.Drawing.PointF([float](23.32*$s), [float](43.01*$s))), (New-Object System.Drawing.PointF([float](23.41*$s), [float](43.11*$s))), (New-Object System.Drawing.PointF([float](23.50*$s), [float](43.20*$s))), (New-Object System.Drawing.PointF([float](23.60*$s), [float](43.29*$s)))
+    (New-Object System.Drawing.PointF([float](23.70*$s), [float](43.37*$s))), (New-Object System.Drawing.PointF([float](23.81*$s), [float](43.45*$s))), (New-Object System.Drawing.PointF([float](23.92*$s), [float](43.52*$s))), (New-Object System.Drawing.PointF([float](24.03*$s), [float](43.59*$s)))
+    (New-Object System.Drawing.PointF([float](24.15*$s), [float](43.66*$s))), (New-Object System.Drawing.PointF([float](24.27*$s), [float](43.72*$s))), (New-Object System.Drawing.PointF([float](24.39*$s), [float](43.77*$s))), (New-Object System.Drawing.PointF([float](24.51*$s), [float](43.82*$s)))
+    (New-Object System.Drawing.PointF([float](24.64*$s), [float](43.86*$s))), (New-Object System.Drawing.PointF([float](24.76*$s), [float](43.90*$s))), (New-Object System.Drawing.PointF([float](24.89*$s), [float](43.93*$s))), (New-Object System.Drawing.PointF([float](25.02*$s), [float](43.95*$s)))
+    (New-Object System.Drawing.PointF([float](25.15*$s), [float](43.97*$s))), (New-Object System.Drawing.PointF([float](25.29*$s), [float](43.99*$s))), (New-Object System.Drawing.PointF([float](25.42*$s), [float](44.00*$s))), (New-Object System.Drawing.PointF([float](25.55*$s), [float](44.00*$s)))
+    (New-Object System.Drawing.PointF([float](32.00*$s), [float](44.00*$s))), (New-Object System.Drawing.PointF([float](32.00*$s), [float](74.00*$s))), (New-Object System.Drawing.PointF([float](32.01*$s), [float](74.29*$s))), (New-Object System.Drawing.PointF([float](32.03*$s), [float](74.59*$s)))
+    (New-Object System.Drawing.PointF([float](32.06*$s), [float](74.88*$s))), (New-Object System.Drawing.PointF([float](32.12*$s), [float](75.17*$s))), (New-Object System.Drawing.PointF([float](32.18*$s), [float](75.46*$s))), (New-Object System.Drawing.PointF([float](32.26*$s), [float](75.74*$s)))
+    (New-Object System.Drawing.PointF([float](32.35*$s), [float](76.02*$s))), (New-Object System.Drawing.PointF([float](32.46*$s), [float](76.30*$s))), (New-Object System.Drawing.PointF([float](32.58*$s), [float](76.57*$s))), (New-Object System.Drawing.PointF([float](32.71*$s), [float](76.83*$s)))
+    (New-Object System.Drawing.PointF([float](32.85*$s), [float](77.08*$s))), (New-Object System.Drawing.PointF([float](33.01*$s), [float](77.33*$s))), (New-Object System.Drawing.PointF([float](33.18*$s), [float](77.57*$s))), (New-Object System.Drawing.PointF([float](33.36*$s), [float](77.81*$s)))
+    (New-Object System.Drawing.PointF([float](33.55*$s), [float](78.03*$s))), (New-Object System.Drawing.PointF([float](33.76*$s), [float](78.24*$s))), (New-Object System.Drawing.PointF([float](33.97*$s), [float](78.45*$s))), (New-Object System.Drawing.PointF([float](34.19*$s), [float](78.64*$s)))
+    (New-Object System.Drawing.PointF([float](34.43*$s), [float](78.82*$s))), (New-Object System.Drawing.PointF([float](34.67*$s), [float](78.99*$s))), (New-Object System.Drawing.PointF([float](34.92*$s), [float](79.15*$s))), (New-Object System.Drawing.PointF([float](35.17*$s), [float](79.29*$s)))
+    (New-Object System.Drawing.PointF([float](35.43*$s), [float](79.42*$s))), (New-Object System.Drawing.PointF([float](35.70*$s), [float](79.54*$s))), (New-Object System.Drawing.PointF([float](35.98*$s), [float](79.65*$s))), (New-Object System.Drawing.PointF([float](36.26*$s), [float](79.74*$s)))
+    (New-Object System.Drawing.PointF([float](36.54*$s), [float](79.82*$s))), (New-Object System.Drawing.PointF([float](36.83*$s), [float](79.88*$s))), (New-Object System.Drawing.PointF([float](37.12*$s), [float](79.94*$s))), (New-Object System.Drawing.PointF([float](37.41*$s), [float](79.97*$s)))
+    (New-Object System.Drawing.PointF([float](37.71*$s), [float](79.99*$s))), (New-Object System.Drawing.PointF([float](38.00*$s), [float](80.00*$s))), (New-Object System.Drawing.PointF([float](62.00*$s), [float](80.00*$s))), (New-Object System.Drawing.PointF([float](62.29*$s), [float](79.99*$s)))
+    (New-Object System.Drawing.PointF([float](62.59*$s), [float](79.97*$s))), (New-Object System.Drawing.PointF([float](62.88*$s), [float](79.94*$s))), (New-Object System.Drawing.PointF([float](63.17*$s), [float](79.88*$s))), (New-Object System.Drawing.PointF([float](63.46*$s), [float](79.82*$s)))
+    (New-Object System.Drawing.PointF([float](63.74*$s), [float](79.74*$s))), (New-Object System.Drawing.PointF([float](64.02*$s), [float](79.65*$s))), (New-Object System.Drawing.PointF([float](64.30*$s), [float](79.54*$s))), (New-Object System.Drawing.PointF([float](64.57*$s), [float](79.42*$s)))
+    (New-Object System.Drawing.PointF([float](64.83*$s), [float](79.29*$s))), (New-Object System.Drawing.PointF([float](65.08*$s), [float](79.15*$s))), (New-Object System.Drawing.PointF([float](65.33*$s), [float](78.99*$s))), (New-Object System.Drawing.PointF([float](65.57*$s), [float](78.82*$s)))
+    (New-Object System.Drawing.PointF([float](65.81*$s), [float](78.64*$s))), (New-Object System.Drawing.PointF([float](66.03*$s), [float](78.45*$s))), (New-Object System.Drawing.PointF([float](66.24*$s), [float](78.24*$s))), (New-Object System.Drawing.PointF([float](66.45*$s), [float](78.03*$s)))
+    (New-Object System.Drawing.PointF([float](66.64*$s), [float](77.81*$s))), (New-Object System.Drawing.PointF([float](66.82*$s), [float](77.57*$s))), (New-Object System.Drawing.PointF([float](66.99*$s), [float](77.33*$s))), (New-Object System.Drawing.PointF([float](67.15*$s), [float](77.08*$s)))
+    (New-Object System.Drawing.PointF([float](67.29*$s), [float](76.83*$s))), (New-Object System.Drawing.PointF([float](67.42*$s), [float](76.57*$s))), (New-Object System.Drawing.PointF([float](67.54*$s), [float](76.30*$s))), (New-Object System.Drawing.PointF([float](67.65*$s), [float](76.02*$s)))
+    (New-Object System.Drawing.PointF([float](67.74*$s), [float](75.74*$s))), (New-Object System.Drawing.PointF([float](67.82*$s), [float](75.46*$s))), (New-Object System.Drawing.PointF([float](67.88*$s), [float](75.17*$s))), (New-Object System.Drawing.PointF([float](67.94*$s), [float](74.88*$s)))
+    (New-Object System.Drawing.PointF([float](67.97*$s), [float](74.59*$s))), (New-Object System.Drawing.PointF([float](67.99*$s), [float](74.29*$s))), (New-Object System.Drawing.PointF([float](68.00*$s), [float](74.00*$s))), (New-Object System.Drawing.PointF([float](68.00*$s), [float](44.00*$s)))
+    (New-Object System.Drawing.PointF([float](74.45*$s), [float](44.00*$s))), (New-Object System.Drawing.PointF([float](74.58*$s), [float](44.00*$s))), (New-Object System.Drawing.PointF([float](74.71*$s), [float](43.99*$s))), (New-Object System.Drawing.PointF([float](74.85*$s), [float](43.97*$s)))
+    (New-Object System.Drawing.PointF([float](74.98*$s), [float](43.95*$s))), (New-Object System.Drawing.PointF([float](75.11*$s), [float](43.93*$s))), (New-Object System.Drawing.PointF([float](75.24*$s), [float](43.90*$s))), (New-Object System.Drawing.PointF([float](75.36*$s), [float](43.86*$s)))
+    (New-Object System.Drawing.PointF([float](75.49*$s), [float](43.82*$s))), (New-Object System.Drawing.PointF([float](75.61*$s), [float](43.77*$s))), (New-Object System.Drawing.PointF([float](75.73*$s), [float](43.72*$s))), (New-Object System.Drawing.PointF([float](75.85*$s), [float](43.66*$s)))
+    (New-Object System.Drawing.PointF([float](75.97*$s), [float](43.59*$s))), (New-Object System.Drawing.PointF([float](76.08*$s), [float](43.52*$s))), (New-Object System.Drawing.PointF([float](76.19*$s), [float](43.45*$s))), (New-Object System.Drawing.PointF([float](76.30*$s), [float](43.37*$s)))
+    (New-Object System.Drawing.PointF([float](76.40*$s), [float](43.29*$s))), (New-Object System.Drawing.PointF([float](76.50*$s), [float](43.20*$s))), (New-Object System.Drawing.PointF([float](76.59*$s), [float](43.11*$s))), (New-Object System.Drawing.PointF([float](76.68*$s), [float](43.01*$s)))
+    (New-Object System.Drawing.PointF([float](76.77*$s), [float](42.91*$s))), (New-Object System.Drawing.PointF([float](76.85*$s), [float](42.81*$s))), (New-Object System.Drawing.PointF([float](76.93*$s), [float](42.70*$s))), (New-Object System.Drawing.PointF([float](77.00*$s), [float](42.59*$s)))
+    (New-Object System.Drawing.PointF([float](77.07*$s), [float](42.47*$s))), (New-Object System.Drawing.PointF([float](77.13*$s), [float](42.36*$s))), (New-Object System.Drawing.PointF([float](77.19*$s), [float](42.24*$s))), (New-Object System.Drawing.PointF([float](77.24*$s), [float](42.12*$s)))
+    (New-Object System.Drawing.PointF([float](77.29*$s), [float](41.99*$s))), (New-Object System.Drawing.PointF([float](77.33*$s), [float](41.87*$s))), (New-Object System.Drawing.PointF([float](77.37*$s), [float](41.74*$s))), (New-Object System.Drawing.PointF([float](77.40*$s), [float](41.61*$s)))
+    (New-Object System.Drawing.PointF([float](77.42*$s), [float](41.48*$s))), (New-Object System.Drawing.PointF([float](79.16*$s), [float](31.07*$s))), (New-Object System.Drawing.PointF([float](79.20*$s), [float](30.81*$s))), (New-Object System.Drawing.PointF([float](79.23*$s), [float](30.54*$s)))
+    (New-Object System.Drawing.PointF([float](79.24*$s), [float](30.28*$s))), (New-Object System.Drawing.PointF([float](79.24*$s), [float](30.01*$s))), (New-Object System.Drawing.PointF([float](79.23*$s), [float](29.75*$s))), (New-Object System.Drawing.PointF([float](79.21*$s), [float](29.48*$s)))
+    (New-Object System.Drawing.PointF([float](79.18*$s), [float](29.22*$s))), (New-Object System.Drawing.PointF([float](79.14*$s), [float](28.96*$s))), (New-Object System.Drawing.PointF([float](79.08*$s), [float](28.70*$s))), (New-Object System.Drawing.PointF([float](79.02*$s), [float](28.44*$s)))
+    (New-Object System.Drawing.PointF([float](78.94*$s), [float](28.19*$s))), (New-Object System.Drawing.PointF([float](78.85*$s), [float](27.94*$s))), (New-Object System.Drawing.PointF([float](78.75*$s), [float](27.69*$s))), (New-Object System.Drawing.PointF([float](78.64*$s), [float](27.45*$s)))
+    (New-Object System.Drawing.PointF([float](78.52*$s), [float](27.21*$s))), (New-Object System.Drawing.PointF([float](78.39*$s), [float](26.98*$s))), (New-Object System.Drawing.PointF([float](78.24*$s), [float](26.76*$s))), (New-Object System.Drawing.PointF([float](78.09*$s), [float](26.54*$s)))
+    (New-Object System.Drawing.PointF([float](77.93*$s), [float](26.33*$s))), (New-Object System.Drawing.PointF([float](77.76*$s), [float](26.12*$s))), (New-Object System.Drawing.PointF([float](77.58*$s), [float](25.93*$s))), (New-Object System.Drawing.PointF([float](77.40*$s), [float](25.74*$s)))
+    (New-Object System.Drawing.PointF([float](77.20*$s), [float](25.56*$s))), (New-Object System.Drawing.PointF([float](77.00*$s), [float](25.39*$s))), (New-Object System.Drawing.PointF([float](76.79*$s), [float](25.23*$s))), (New-Object System.Drawing.PointF([float](76.57*$s), [float](25.08*$s)))
+    (New-Object System.Drawing.PointF([float](76.34*$s), [float](24.94*$s))), (New-Object System.Drawing.PointF([float](76.11*$s), [float](24.80*$s))), (New-Object System.Drawing.PointF([float](75.88*$s), [float](24.68*$s))), (New-Object System.Drawing.PointF([float](75.64*$s), [float](24.57*$s)))
+    (New-Object System.Drawing.PointF([float](75.39*$s), [float](24.47*$s))), (New-Object System.Drawing.PointF([float](75.14*$s), [float](24.38*$s))), (New-Object System.Drawing.PointF([float](75.14*$s), [float](24.38*$s)))
+  )
+  $g.FillPolygon($wb, $pts)
 
   $bmp.Save($outputPath, [System.Drawing.Imaging.ImageFormat]::Png)
-
   $wb.Dispose()
-  $gb.Dispose()
-  $g.Dispose(); $bmp.Dispose()
+  $g.Dispose()
+  $bmp.Dispose()
 }
 
-$root = "C:\Users\PEPELUIS\Desktop\apps\edit"
-New-Icon 192 "$root\icon-192.png"
-New-Icon 512 "$root\icon-512.png"
+$root = Split-Path -Parent $PSCommandPath
+New-Icon 192 (Join-Path $root 'icon-192.png')
+New-Icon 512 (Join-Path $root 'icon-512.png')
 Write-Host "Iconos generados correctamente"
