@@ -3128,8 +3128,8 @@ function initPullToRefresh() {
   if (!standalone || !isIOS) return;
 
   var indicator = document.getElementById('pullRefresh');
-  var label = document.getElementById('pullRefreshText');
-  if (!indicator || !label) return;
+  if (!indicator) return;
+  indicator.style.display = 'flex';
 
   var THRESHOLD = 70;
   var MAX_PULL = 120;
@@ -3143,7 +3143,6 @@ function initPullToRefresh() {
   function hide() {
     indicator.classList.remove('visible', 'ready');
     indicator.style.transform = '';
-    if (label) label.textContent = 'Tira para recargar';
   }
 
   function onStart(e) {
@@ -3188,10 +3187,8 @@ function initPullToRefresh() {
     indicator.classList.add('visible');
     if (distance >= THRESHOLD) {
       indicator.classList.add('ready');
-      label.textContent = 'Suelta para recargar';
     } else {
       indicator.classList.remove('ready');
-      label.textContent = 'Tira para recargar';
     }
   }
 
@@ -3202,7 +3199,6 @@ function initPullToRefresh() {
       reloading = true;
       indicator.classList.remove('ready');
       indicator.classList.add('visible', 'reloading');
-      label.textContent = 'Recargando\u2026';
       window.setTimeout(function () { window.location.reload(); }, 180);
     } else {
       hide();
