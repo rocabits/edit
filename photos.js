@@ -9,6 +9,8 @@ var PhotoStore = (function () {
   var idb = null;
   var urlCache = {};
   var backend = null;
+  var IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   function sanitizeScope(scope) {
     return String(scope || '').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -57,23 +59,121 @@ var PhotoStore = (function () {
     });
   }
 
+  function ensureIdb() {
+    if (idb) return Promise.resolve(idb);
+    return openIdb().then(function (db) { idb = db; return db; });
+  }
+
+  function opfsWriteKey(key, blob) {
+    if (!opfsDir) return Promise.reject(new Error('Sin OPFS'));
+    return opfsDir.getFileHandle(key, { create: true })
+      .then(function (fh) {
+        if (!fh || typeof fh.createWritable !== 'function') throw new Error('OPFS sin escritura');
+        return fh.createWritable();
+      })
+      .then(function (w) {
+        return w.write(blob).then(function () { return w.close(); });
+      });
+  }
+
+  function opfsGetKey(key) {
+    if (!opfsDir) return Promise.resolve(null);
+    return opfsDir.getFileHandle(key)
+      .then(function (fh) { return fh.getFile(); })
+      .catch(function () { return null; });
+  }
+
+  function opfsRemoveKey(key) {
+    if (!opfsDir) return Promise.resolve();
+    return opfsDir.removeEntry(key).catch(function () {});
+  }
+
+  function idbPutKey(key, blob) {
+    return ensureIdb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(blob, key);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
+  function idbGetKey(key) {
+    return ensureIdb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE_NAME, 'readonly');
+        var req = tx.objectStore(STORE_NAME).get(key);
+        req.onsuccess = function () { resolve(req.result || null); };
+        req.onerror = function () { reject(req.error); };
+      });
+    }).catch(function () { return null; });
+  }
+
+  function idbRemoveKey(key) {
+    if (!idb) return Promise.resolve();
+    return new Promise(function (resolve) {
+      var tx = idb.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(key);
+      tx.oncomplete = resolve;
+      tx.onerror = resolve;
+    });
+  }
+
+  function probeOpfs(dir) {
+    var key = '__edit_probe__';
+    var data = new Blob(['ok'], { type: 'text/plain' });
+    return opfsWriteKey.call(null, key, data)
+      .then(function () { return dir.getFileHandle(key); })
+      .then(function (fh) { return fh.getFile(); })
+      .then(function (file) {
+        if (file && file.text) return file.text();
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function () { resolve(reader.result); };
+          reader.onerror = function () { reject(reader.error); };
+          reader.readAsText(file);
+        });
+      })
+      .then(function (txt) {
+        if (txt !== 'ok') throw new Error('OPFS lectura incorrecta');
+        return true;
+      })
+      .catch(function () { return false; })
+      .then(function (ok) {
+        try { dir.removeEntry(key).catch(function () {}); } catch (e) {}
+        return ok;
+      });
+  }
+
   function init() {
     if (backend) return Promise.resolve(backend);
     var opfsPromise = (navigator.storage && navigator.storage.getDirectory)
       ? navigator.storage.getDirectory().then(function (root) {
           return root.getDirectoryHandle(dirName, { create: true });
-        }).then(function (handle) { return handle; }).catch(function () { return null; })
+        }).catch(function () { return null; })
       : Promise.resolve(null);
     return opfsPromise.then(function (handle) {
       opfsDir = handle;
-      if (opfsDir) {
-        backend = 'opfs';
-        return backend;
+      // En iOS usamos IndexedDB como almacén principal y OPFS solo como respaldo de lectura.
+      if (IS_IOS || !opfsDir) {
+        return ensureIdb().then(function () {
+          backend = 'indexeddb';
+          return backend;
+        }).catch(function () {
+          if (opfsDir) { backend = 'opfs'; return backend; }
+          throw new Error('Sin almacenamiento local');
+        });
       }
-      return openIdb().then(function (db) {
-        idb = db;
-        backend = 'indexeddb';
-        return backend;
+      return probeOpfs(opfsDir).then(function (ok) {
+        if (ok) {
+          backend = 'opfs';
+          return backend;
+        }
+        return ensureIdb().then(function () {
+          backend = 'indexeddb';
+          return backend;
+        });
       });
     });
   }
@@ -86,15 +186,13 @@ var PhotoStore = (function () {
     return init().then(function () {
       var key = keyFor(ref, size);
       if (backend === 'opfs') {
-        return opfsDir.getFileHandle(key, { create: true })
-          .then(function (fh) { return fh.createWritable(); })
-          .then(function (w) { return w.write(blob).then(function () { return w.close(); }); });
+        return opfsWriteKey(key, blob).catch(function () {
+          return idbPutKey(key, blob).then(function () { backend = 'indexeddb'; });
+        });
       }
-      return new Promise(function (resolve, reject) {
-        var tx = idb.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(blob, key);
-        tx.oncomplete = function () { resolve(); };
-        tx.onerror = function () { reject(tx.error); };
+      return idbPutKey(key, blob).catch(function () {
+        if (!opfsDir) throw new Error('Sin almacenamiento local');
+        return opfsWriteKey(key, blob);
       });
     });
   }
@@ -102,16 +200,9 @@ var PhotoStore = (function () {
   function get(ref, size) {
     return init().then(function () {
       var key = keyFor(ref, size);
-      if (backend === 'opfs') {
-        return opfsDir.getFileHandle(key).then(function (fh) { return fh.getFile(); })
-          .catch(function () { return null; });
-      }
-      return new Promise(function (resolve, reject) {
-        var tx = idb.transaction(STORE_NAME, 'readonly');
-        var req = tx.objectStore(STORE_NAME).get(key);
-        req.onsuccess = function () { resolve(req.result || null); };
-        req.onerror = function () { reject(req.error); };
-      });
+      var first = backend === 'opfs' ? opfsGetKey(key) : idbGetKey(key);
+      var second = backend === 'opfs' ? idbGetKey(key) : opfsGetKey(key);
+      return first.then(function (blob) { return blob || second; });
     });
   }
 
@@ -124,15 +215,9 @@ var PhotoStore = (function () {
         delete urlCache[key];
       }
       return init().then(function () {
-        if (backend === 'opfs') {
-          return opfsDir.removeEntry(key).catch(function () {});
-        }
-        return new Promise(function (resolve) {
-          var tx = idb.transaction(STORE_NAME, 'readwrite');
-          tx.objectStore(STORE_NAME).delete(key);
-          tx.oncomplete = resolve;
-          tx.onerror = resolve;
-        });
+        var removals = [opfsRemoveKey(key)];
+        if (idb) removals.push(idbRemoveKey(key));
+        return Promise.all(removals);
       });
     });
     return Promise.all(tasks);
@@ -220,11 +305,17 @@ var PhotoHash = (function () {
   }
 
   function toBlob(canvas, quality) {
+    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var type = isIOS ? 'image/jpeg' : 'image/webp';
     return new Promise(function (resolve) {
       canvas.toBlob(function (blob) {
         if (blob) return resolve(blob);
-        canvas.toBlob(function (fallback) { resolve(fallback); }, 'image/jpeg', quality);
-      }, 'image/webp', quality);
+        canvas.toBlob(function (fallback) {
+          if (fallback) return resolve(fallback);
+          canvas.toBlob(function (png) { resolve(png); }, 'image/png');
+        }, 'image/jpeg', quality);
+      }, type, quality);
     });
   }
 

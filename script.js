@@ -43,8 +43,8 @@ var ui = {
   lookGarmentFilter: [], lookCategoriaFiltro: ''
 };
 
-var prendaModalState = { id: null, images: [], pendingFiles: [], originalRefs: [], colorId: '', legacyColor: null };
-var lookModalState = { id: null, selected: [], images: [] };
+var prendaModalState = { id: null, images: [], pendingFiles: [], originalRefs: [], colorId: '', legacyColor: null, photoBusy: false, photoPromise: null, waitingPhoto: false, photoToken: null };
+var lookModalState = { id: null, selected: [], images: [], photoBusy: false, photoPromise: null, waitingPhoto: false, photoToken: null };
 var calendarModalState = { entryId: null, selected: [] };
 var wishlistEditId = null;
 var wishlistPreset = null;
@@ -1002,15 +1002,20 @@ function renderPrendaFotoPreview() {
   var host = document.getElementById('prendaFotoPreview');
   if (!host) return;
   var img = prendaModalState.images[0];
-  host.innerHTML = img
-    ? '<img data-ref="' + escapeHtml(img.photo_ref) + '" data-size="full" alt="Fotograf\u00EDa de la prenda">'
-    : '<span>Sin fotograf\u00EDa</span>';
-  host.classList.toggle('has-photo', !!img);
-  fillThumbs(host);
+  if (prendaModalState.photoBusy) {
+    host.innerHTML = '<span>Procesando fotograf\u00EDa\u2026</span>';
+    host.classList.remove('has-photo');
+  } else {
+    host.innerHTML = img
+      ? '<img data-ref="' + escapeHtml(img.photo_ref) + '" data-size="full" alt="Fotograf\u00EDa de la prenda">'
+      : '<span>Sin fotograf\u00EDa</span>';
+    host.classList.toggle('has-photo', !!img);
+    fillThumbs(host);
+  }
   var addBtn = document.getElementById('btnAddPrendaFotos');
   if (addBtn) addBtn.textContent = img ? 'Sustituir fotograf\u00EDa' : 'Elegir fotograf\u00EDa';
   var remBtn = document.getElementById('btnRemovePrendaFoto');
-  if (remBtn) remBtn.classList.toggle('hidden', !img);
+  if (remBtn) remBtn.classList.toggle('hidden', !img || prendaModalState.photoBusy);
 }
 
 function openPrendaModal(id) {
@@ -1022,7 +1027,11 @@ function openPrendaModal(id) {
     originalRefs: originalRefs,
     pendingFiles: [],
     colorId: '',
-    legacyColor: null
+    legacyColor: null,
+    photoBusy: false,
+    photoPromise: null,
+    waitingPhoto: false,
+    photoToken: null
   };
   document.getElementById('prendaModalTitle').textContent = g ? 'Ficha de prenda' : 'A\u00F1adir prenda';
   var catSel = document.getElementById('inputPrendaCategoria');
@@ -1097,24 +1106,37 @@ function storePrendaFiles(fileList) {
   });
   if (!files.length) return Promise.resolve();
   var file = files[0];
-  return PhotoStore.init().then(function () {
+  var state = prendaModalState;
+  var token = {};
+  state.photoBusy = true;
+  state.waitingPhoto = false;
+  state.photoToken = token;
+  renderPrendaFotoPreview();
+  var task = PhotoStore.init().then(function () {
     return PhotoHash.sha256(file);
   }).then(function (ref) {
-    var current = prendaModalState.images[0];
+    var current = state.images[0];
     if (current && current.photo_ref === ref) return null;
     return PhotoHash.analyze(file).then(function (info) {
+      if (state.photoToken !== token) return;
       var imgObj = { photo_ref: ref, phash: info.phash, palette: info.palette, width: info.width, height: info.height };
       return PhotoStore.put(ref, 'thumb', info.thumb)
         .then(function () { return PhotoStore.put(ref, 'full', info.full); })
         .then(function () {
-          prendaModalState.images = [imgObj];
+          if (state.photoToken !== token) return;
+          state.images = [imgObj];
         });
     });
-  }).then(function () {
-    renderPrendaFotoPreview();
   }).catch(function () {
     showToast('No se pudo leer la imagen');
+  }).then(function () {
+    if (state.photoToken !== token) return;
+    state.photoBusy = false;
+    state.photoPromise = null;
+    if (prendaModalState === state) renderPrendaFotoPreview();
   });
+  state.photoPromise = task;
+  return task;
 }
 
 function selectedPrendaColor() {
@@ -1128,6 +1150,17 @@ function selectedPrendaColor() {
 }
 
 function submitPrendaForm() {
+  var state = prendaModalState;
+  if (state.photoPromise) {
+    if (!state.waitingPhoto) {
+      state.waitingPhoto = true;
+      state.photoPromise.then(function () {
+        state.waitingPhoto = false;
+        if (prendaModalState === state && document.getElementById('modalPrenda').classList.contains('open')) submitPrendaForm();
+      });
+    }
+    return;
+  }
   var categoria = document.getElementById('inputPrendaCategoria').value;
   var subcategoria = document.getElementById('inputPrendaSubcategoria').value;
   if (!catalogCategory(categoria)) { showToast('Selecciona una categor\u00EDa'); return; }
@@ -1346,7 +1379,11 @@ function openLookModal(id, presetItems) {
   lookModalState = {
     id: o ? o.id : null,
     selected: o ? (o.items || []).slice() : (presetItems ? presetItems.slice() : []),
-    images: o && Array.isArray(o.images) ? o.images.slice() : []
+    images: o && Array.isArray(o.images) ? o.images.slice() : [],
+    photoBusy: false,
+    photoPromise: null,
+    waitingPhoto: false,
+    photoToken: null
   };
   document.getElementById('lookModalTitle').textContent = o ? 'Editar look' : 'Nuevo look';
   document.getElementById('inputLookNombre').value = o ? (o.nombre || '') : '';
@@ -1363,7 +1400,7 @@ function renderLookFotosStrip() {
   strip.innerHTML = imgs.map(function (im, i) {
     return '<div class="prenda-foto-item"><img data-ref="' + escapeHtml(im.photo_ref) + '" data-size="thumb" alt="Foto del look">' +
       '<button type="button" class="prenda-foto-del" data-del-look-foto="' + i + '">\u00D7</button></div>';
-  }).join('');
+  }).join('') + (lookModalState.photoBusy ? '<span class="look-photo-busy">Procesando fotograf\u00EDa\u2026</span>' : '');
   fillThumbs(strip);
 }
 
@@ -1372,26 +1409,55 @@ function storeLookFiles(fileList) {
     return f && f.type && f.type.indexOf('image/') === 0;
   });
   if (!files.length) return Promise.resolve();
-  return PhotoStore.init().then(function () {
+  var state = lookModalState;
+  var token = {};
+  state.photoBusy = true;
+  state.waitingPhoto = false;
+  state.photoToken = token;
+  renderLookFotosStrip();
+  var task = PhotoStore.init().then(function () {
     return files.reduce(function (chain, file) {
       return chain.then(function () {
+        if (state.photoToken !== token) return;
         return PhotoHash.sha256(file).then(function (ref) {
-          for (var i = 0; i < lookModalState.images.length; i++) if (lookModalState.images[i].photo_ref === ref) return;
+          for (var i = 0; i < state.images.length; i++) if (state.images[i].photo_ref === ref) return;
           return PhotoHash.analyze(file).then(function (info) {
+            if (state.photoToken !== token) return;
             var imgObj = { photo_ref: ref, phash: info.phash, palette: info.palette, width: info.width, height: info.height };
             return PhotoStore.put(ref, 'thumb', info.thumb)
               .then(function () { return PhotoStore.put(ref, 'full', info.full); })
-              .then(function () { lookModalState.images.push(imgObj); });
+              .then(function () {
+                if (state.photoToken !== token) return;
+                state.images.push(imgObj);
+              });
           });
         });
       });
     }, Promise.resolve());
-  }).then(renderLookFotosStrip).catch(function () {
+  }).catch(function () {
     showToast('No se pudo leer la imagen');
+  }).then(function () {
+    if (state.photoToken !== token) return;
+    state.photoBusy = false;
+    state.photoPromise = null;
+    if (lookModalState === state) renderLookFotosStrip();
   });
+  state.photoPromise = task;
+  return task;
 }
 
 function submitLookForm() {
+  var state = lookModalState;
+  if (state.photoPromise) {
+    if (!state.waitingPhoto) {
+      state.waitingPhoto = true;
+      state.photoPromise.then(function () {
+        state.waitingPhoto = false;
+        if (lookModalState === state && document.getElementById('modalLook').classList.contains('open')) submitLookForm();
+      });
+    }
+    return;
+  }
   var nombre = document.getElementById('inputLookNombre').value.trim();
   if (!lookModalState.selected.length) { showToast('Selecciona al menos una prenda'); return; }
   var fields = {
@@ -2700,7 +2766,7 @@ function logout() {
   importBusy = false;
   importProgress = '';
   garmentThumbUrls = {};
-  prendaModalState = { id: null, images: [], pendingFiles: [], originalRefs: [], colorId: '', legacyColor: null };
+  prendaModalState = { id: null, images: [], pendingFiles: [], originalRefs: [], colorId: '', legacyColor: null, photoBusy: false, photoPromise: null, waitingPhoto: false, photoToken: null };
   lookModalState = { id: null, selected: [], images: [] };
   calendarModalState = { entryId: null, selected: [] };
   ui.lookGarmentFilter = [];
