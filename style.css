@@ -2026,7 +2026,7 @@ header {
 .fab {
   position: fixed;
   display: none;
-  bottom: calc(64px + var(--safe-bottom));
+  bottom: calc(84px + var(--safe-bottom));
   right: 20px;
   width: 60px;
   height: 60px;

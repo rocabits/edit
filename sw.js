@@ -1,4 +1,4 @@
-var CACHE_NAME = 'edit-v15';
+var CACHE_NAME = 'edit-v16';
 var URLS_TO_CACHE = [
   './',
   './index.html',
