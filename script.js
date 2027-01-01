@@ -864,8 +864,7 @@ function renderArmario() {
   if (!active.length) {
     html += '<div class="phase-card editorial-empty"><div class="phase-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46L16 2a4 4 0 01-8 0L3.62 3.46a2 2 0 00-1.34 2.23l.58 3.47a1 1 0 00.99.84H6v10a2 2 0 002 2h8a2 2 0 002-2V10h2.15a1 1 0 00.99-.84l.58-3.47a2 2 0 00-1.34-2.23z"/></svg></div>' +
       '<div class="phase-title">Tu armario est\u00E1 vac\u00EDo</div>' +
-      '<p class="phase-text">A\u00F1ade tu primera prenda con una fotograf\u00EDa de tu galer\u00EDa y clasif\u00EDcala en categor\u00EDa, subcategor\u00EDa y color.</p>' +
-      '<button class="btn btn-primary" id="btnAddGarmentEmpty">+ A\u00F1adir prenda</button></div>';
+      '<p class="phase-text">A\u00F1ade tu primera prenda con una fotograf\u00EDa de tu galer\u00EDa y clasif\u00EDcala en categor\u00EDa, subcategor\u00EDa y color.</p></div>';
   } else if (!list.length) {
     html += '<div class="phase-card editorial-empty"><div class="phase-title">Sin resultados</div>' +
       '<p class="phase-text">Prueba a quitar alg\u00FAn filtro para ver todo tu armario.</p>' +
@@ -1242,8 +1241,7 @@ function renderLooks() {
   if (!list.length) {
     if (!total) {
       html += '<div class="phase-card editorial-empty"><div class="phase-title">A\u00FAn no hay looks</div>' +
-        '<p class="phase-text">Crea un conjunto con prendas de tu armario o reg\u00EDstralo desde el calendario.</p>' +
-        '<button class="btn btn-primary" id="btnNewLookEmpty">+ Crear look</button></div>';
+        '<p class="phase-text">Crea un conjunto con prendas de tu armario o reg\u00EDstralo desde el calendario.</p></div>';
     } else {
       html += '<div class="phase-card editorial-empty"><div class="phase-title">Sin resultados</div>' +
         '<p class="phase-text">Ning\u00FAn look coincide con los filtros seleccionados.</p>' +
