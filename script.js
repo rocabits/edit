@@ -2604,7 +2604,7 @@ function switchView(view) {
   ids.forEach(function(id) { var el = document.getElementById(id); if (el) el.classList.remove('active'); });
   var viewEl = document.getElementById('view' + view.charAt(0).toUpperCase() + view.slice(1));
   if (viewEl) viewEl.classList.add('active');
-  document.getElementById('headerTitle').textContent = (VIEWS[view] || { title: 'EDIT' }).title;
+  document.getElementById('headerTitle').textContent = 'EDIT';
   document.getElementById('btnConfig').classList.toggle('active', view === 'config');
   refreshCurrentView();
 }
