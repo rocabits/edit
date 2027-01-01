@@ -1,4 +1,4 @@
-var CACHE_NAME = 'edit-v19';
+var CACHE_NAME = 'edit-v20';
 var URLS_TO_CACHE = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ var URLS_TO_CACHE = [
   './config.js',
   './manifest.json',
   './favicon.svg',
+  './apple-touch-icon.png',
   './icon-192.png',
   './icon-512.png'
 ];

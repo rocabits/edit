@@ -85,6 +85,7 @@ function New-Icon($size, $outputPath) {
 }
 
 $root = Split-Path -Parent $PSCommandPath
+New-Icon 180 (Join-Path $root 'apple-touch-icon.png')
 New-Icon 192 (Join-Path $root 'icon-192.png')
 New-Icon 512 (Join-Path $root 'icon-512.png')
 Write-Host "Iconos generados correctamente"
