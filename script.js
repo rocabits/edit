@@ -3053,10 +3053,110 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+
+function initPullToRefresh() {
+  var standalone = (window.navigator.standalone === true) ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!standalone || !isIOS) return;
+
+  var indicator = document.getElementById('pullRefresh');
+  var label = document.getElementById('pullRefreshText');
+  if (!indicator || !label) return;
+
+  var THRESHOLD = 70;
+  var MAX_PULL = 120;
+  var startY = 0;
+  var startX = 0;
+  var distance = 0;
+  var pulling = false;
+  var locked = false;
+  var reloading = false;
+
+  function hide() {
+    indicator.classList.remove('visible', 'ready');
+    indicator.style.transform = '';
+    if (label) label.textContent = 'Tira para recargar';
+  }
+
+  function onStart(e) {
+    if (reloading || e.touches.length !== 1) return;
+    if (window.scrollY > 0 || document.documentElement.scrollTop > 0) return;
+    if (document.querySelector('.modal.open')) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    pulling = true;
+    locked = false;
+    distance = 0;
+    startY = e.touches[0].clientY;
+    startX = e.touches[0].clientX;
+  }
+
+  function onMove(e) {
+    if (!pulling || reloading || e.touches.length !== 1) return;
+    var dy = e.touches[0].clientY - startY;
+    var dx = e.touches[0].clientX - startX;
+    if (!locked) {
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 8) {
+        pulling = false;
+        hide();
+        return;
+      }
+      if (dy <= 0) {
+        pulling = false;
+        hide();
+        return;
+      }
+      if (dy > 6) locked = true;
+    }
+    if (!locked) return;
+    if (window.scrollY > 0 || document.documentElement.scrollTop > 0) {
+      pulling = false;
+      hide();
+      return;
+    }
+    e.preventDefault();
+    distance = Math.min(MAX_PULL, dy * 0.5);
+    var offset = -70 + Math.min(distance, THRESHOLD);
+    indicator.style.transform = 'translate(-50%, ' + offset.toFixed(1) + 'px)';
+    indicator.classList.add('visible');
+    if (distance >= THRESHOLD) {
+      indicator.classList.add('ready');
+      label.textContent = 'Suelta para recargar';
+    } else {
+      indicator.classList.remove('ready');
+      label.textContent = 'Tira para recargar';
+    }
+  }
+
+  function onEnd() {
+    if (!pulling) return;
+    pulling = false;
+    if (distance >= THRESHOLD) {
+      reloading = true;
+      indicator.classList.remove('ready');
+      indicator.classList.add('visible', 'reloading');
+      label.textContent = 'Recargando\u2026';
+      window.setTimeout(function () { window.location.reload(); }, 180);
+    } else {
+      hide();
+    }
+  }
+
+  document.addEventListener('touchstart', onStart, { passive: true });
+  document.addEventListener('touchmove', onMove, { passive: false });
+  document.addEventListener('touchend', onEnd, { passive: true });
+  document.addEventListener('touchcancel', function () {
+    pulling = false;
+    if (!reloading) hide();
+  }, { passive: true });
+}
+
 function init() {
   initSupabase();
   populatePrendaSelects();
   bindGlobalEvents();
+  initPullToRefresh();
 
   checkSession().then(function(user) {
     cleanAuthUrl();

@@ -15,7 +15,7 @@
   --shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
   --shadow-sm: 0 1px 6px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 4px 20px rgba(0, 0, 0, 0.12);
-  --safe-bottom: 0px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   --transition: 0.3s ease;
 }
 
@@ -2051,4 +2051,52 @@ header {
 
 .fab:active {
   transform: scale(0.95);
+}
+
+
+/* ---------- Pull to refresh (iOS PWA) ---------- */
+.pull-refresh {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: 50%;
+  transform: translate(-50%, -70px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  font-weight: 600;
+  z-index: 160;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.pull-refresh.visible {
+  opacity: 1;
+}
+
+.pull-refresh.ready {
+  color: var(--primary-dark);
+}
+
+.pull-refresh svg {
+  display: block;
+  transition: transform 0.2s ease;
+}
+
+.pull-refresh.ready svg {
+  transform: rotate(180deg);
+}
+
+.pull-refresh.reloading svg {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
