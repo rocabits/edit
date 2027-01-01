@@ -4,31 +4,79 @@
  * Las categorías, subcategorías y colores que usa la aplicación se leen de
  * este archivo. Para cambiar las listas cerradas basta con editar los arrays
  * de abajo; no hace falta tocar la lógica de la app.
- *
- * NOTA: las subcategorías actuales son PROVISIONALES a la espera de la lista
- * definitiva. Sustituye cada array `subcategorias` por el listado final.
  */
 var WARDROBE_CATALOG = {
   categories: [
     {
       id: 'superior',
       nombre: 'Superior',
-      subcategorias: ['Camiseta', 'Camisa', 'Blusa', 'Top', 'Jersey', 'Sudadera', 'Chaqueta', 'Abrigo', 'Blazer', 'Chaleco', 'Vestido', 'Otro']
+      subcategorias: [
+        'Camiseta',
+        'Polo',
+        'Camisa',
+        'Blusa',
+        'Top',
+        'Body',
+        'Jersey',
+        'Cárdigan',
+        'Sudadera',
+        'Chaqueta',
+        'Blazer',
+        'Abrigo',
+        'Gabardina',
+        'Chaleco',
+        'Vestido',
+        'Mono',
+        'Otro'
+      ]
     },
     {
       id: 'inferior',
       nombre: 'Inferior',
-      subcategorias: ['Pantalón', 'Vaqueros', 'Falda', 'Shorts', 'Leggings', 'Pantalón corto', 'Otro']
+      subcategorias: [
+        'Pantalón',
+        'Vaqueros',
+        'Falda',
+        'Shorts',
+        'Leggings',
+        'Culottes',
+        'Otro'
+      ]
     },
     {
       id: 'zapatos',
       nombre: 'Zapatos',
-      subcategorias: ['Zapatillas', 'Botas', 'Botines', 'Sandalias', 'Tacones', 'Mocasines', 'Zapatos de vestir', 'Otro']
+      subcategorias: [
+        'Zapatillas',
+        'Botas',
+        'Botines',
+        'Sandalias',
+        'Chanclas',
+        'Tacones',
+        'Bailarinas',
+        'Mocasines',
+        'Zapatos de vestir',
+        'Alpargatas',
+        'Otro'
+      ]
     },
     {
       id: 'accesorios',
       nombre: 'Accesorios',
-      subcategorias: ['Bolso', 'Cinturón', 'Bufanda', 'Sombrero', 'Gafas', 'Reloj', 'Joyería', 'Pañuelo', 'Otro']
+      subcategorias: [
+        'Bolso',
+        'Mochila',
+        'Cinturón',
+        'Bufanda',
+        'Pañuelo',
+        'Sombrero',
+        'Gorro',
+        'Guantes',
+        'Gafas',
+        'Reloj',
+        'Joyería',
+        'Otro'
+      ]
     }
   ],
 
